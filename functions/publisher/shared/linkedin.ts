@@ -26,6 +26,10 @@ export type PublishInput = {
   accessToken: string;
   apiVersion: string;
   image?: PublishImage | null;
+  /** MP4 only. Takes the place of an image. */
+  video?: { bytes: Uint8Array; mimeType: string } | null;
+  /** Test hook: pause between video status checks. */
+  sleep?: (ms: number) => Promise<void>;
   fetchImpl?: typeof fetch;
 };
 
@@ -91,6 +95,7 @@ export function buildPostPayload(input: {
   organizationId?: string | null;
   imageUrn?: string | null;
   altText?: string | null;
+  videoUrn?: string | null;
 }) {
   const payload: Record<string, unknown> = {
     author: buildAuthorUrn(input),
@@ -112,6 +117,10 @@ export function buildPostPayload(input: {
         ...(input.altText ? { altText: input.altText.slice(0, 300) } : {}),
       },
     };
+  }
+
+  if (input.videoUrn) {
+    payload.content = { media: { id: input.videoUrn } };
   }
 
   return payload;
@@ -302,6 +311,99 @@ async function uploadImage(
   return imageUrn;
 }
 
+const VIDEO_PART_TIMEOUT_MS = 60_000;
+const VIDEO_POLL_MS = 5_000;
+const VIDEO_PROCESSING_WINDOW_MS = 100_000;
+
+/**
+ * Videos API: register, upload each part, finalise, then wait until LinkedIn has
+ * processed it. Nothing is public until the post is created afterwards, so every
+ * failure here is safe to retry.
+ *
+ * Docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api
+ */
+async function uploadVideo(input: PublishInput, authorUrn: string): Promise<string> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const bytes = input.video!.bytes;
+  if (input.video!.mimeType !== "video/mp4") {
+    throw new LinkedInPublishError("invalid_content", "LinkedIn only accepts MP4 video.");
+  }
+  const api = (path: string, body?: unknown) =>
+    fetchImpl(`${LINKEDIN_API_BASE}/rest/videos${path}`, {
+      method: body ? "POST" : "GET",
+      headers: linkedInHeaders(input.accessToken, input.apiVersion),
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(25_000),
+    });
+  const failed = (message: string) =>
+    new LinkedInPublishError("linkedin_server_error", message, { retryable: true });
+
+  const init = await ensureOk(
+    await api("?action=initializeUpload", {
+      initializeUploadRequest: {
+        owner: authorUrn,
+        fileSizeBytes: bytes.byteLength,
+        uploadCaptions: false,
+        uploadThumbnail: false,
+      },
+    }),
+    "video initializeUpload",
+  );
+  const { value } = (await init.json()) as {
+    value?: {
+      video?: string;
+      uploadToken?: string;
+      uploadInstructions?: Array<{ uploadUrl: string; firstByte: number; lastByte: number }>;
+    };
+  };
+  if (!value?.video || !value.uploadInstructions?.length) {
+    throw failed("LinkedIn did not open a video upload. LINKFLOW will retry automatically.");
+  }
+
+  const uploadedPartIds: string[] = [];
+  for (const part of value.uploadInstructions) {
+    // The upload URL is self-authorising, so the member token is not sent to it.
+    const response = await ensureOk(
+      await fetchImpl(part.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: bytes.subarray(part.firstByte, part.lastByte + 1) as unknown as BodyInit,
+        signal: AbortSignal.timeout(VIDEO_PART_TIMEOUT_MS),
+      }),
+      "video part upload",
+    );
+    const etag = response.headers.get("etag");
+    if (!etag) throw failed("LinkedIn did not confirm the video upload. LINKFLOW will retry.");
+    uploadedPartIds.push(etag);
+  }
+
+  await ensureOk(
+    await api("?action=finalizeUpload", {
+      finalizeUploadRequest: {
+        video: value.video,
+        uploadToken: value.uploadToken ?? "",
+        uploadedPartIds,
+      },
+    }),
+    "video finalizeUpload",
+  );
+
+  for (let waited = 0; waited <= VIDEO_PROCESSING_WINDOW_MS; waited += VIDEO_POLL_MS) {
+    const response = await ensureOk(await api(`/${encodeURIComponent(value.video)}`), "video status");
+    const video = (await response.json()) as { status?: string; processingFailureReason?: string };
+    if (video.status === "AVAILABLE") return value.video;
+    if (video.status === "PROCESSING_FAILED") {
+      throw new LinkedInPublishError(
+        "invalid_content",
+        `LinkedIn could not process this video: ${video.processingFailureReason ?? "check the format."}`,
+      );
+    }
+    await sleep(VIDEO_POLL_MS);
+  }
+  throw failed("LinkedIn is still processing the video. LINKFLOW will retry automatically.");
+}
+
 /**
  * Publishes a post using the official LinkedIn Posts API.
  * The function never retries internally; the scheduler owns retries so that
@@ -332,9 +434,12 @@ export async function publishToLinkedIn(
   const fetchImpl = input.fetchImpl ?? fetch;
   const authorUrn = buildAuthorUrn(input);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
 
   try {
+    const videoUrn = input.video ? await uploadVideo(input, authorUrn) : null;
+    // Started after the video, which has its own per-request limits.
+    timeout = setTimeout(() => controller.abort(), 25_000);
     const imageUrn = input.image ? await uploadImage(input, authorUrn) : null;
     const payload = buildPostPayload({
       commentary: input.commentary,
@@ -342,6 +447,7 @@ export async function publishToLinkedIn(
       organizationId: input.organizationId,
       imageUrn,
       altText: input.image?.altText,
+      videoUrn,
     });
 
     const response = await fetchImpl(`${LINKEDIN_API_BASE}/rest/posts`, {

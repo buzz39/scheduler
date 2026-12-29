@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Facebook, Instagram, Linkedin, UserRound } from "lucide-react";
+import { Building2, Facebook, Instagram, Linkedin, UserRound, Youtube } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -35,6 +35,7 @@ export function TargetSelect({
         {targets.map((target) => {
           const isFacebook = target.platform === "facebook";
           const isInstagram = target.platform === "instagram";
+          const isYouTube = target.platform === "youtube";
           return (
             <SelectItem
               key={target.value}
@@ -46,7 +47,9 @@ export function TargetSelect({
                 <span
                   className={cn(
                     "mt-0.5 grid size-6 shrink-0 place-items-center rounded-md",
-                    isInstagram
+                    isYouTube
+                      ? "bg-[#ff0000]/12 text-[#ff0000]"
+                      : isInstagram
                       ? "bg-[#c13584]/12 text-[#c13584]"
                       : target.targetType === "organization"
                       ? isFacebook
@@ -55,7 +58,9 @@ export function TargetSelect({
                       : "bg-primary/12 text-primary",
                   )}
                 >
-                  {isInstagram ? (
+                  {isYouTube ? (
+                    <Youtube className="size-3" />
+                  ) : isInstagram ? (
                     <Instagram className="size-3" />
                   ) : target.targetType === "organization" ? (
                     isFacebook ? (
@@ -70,7 +75,9 @@ export function TargetSelect({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
                     <span className="block truncate text-[12.5px] font-medium">{target.label}</span>
-                    {isInstagram ? (
+                    {isYouTube ? (
+                      <Youtube className="size-2.5 shrink-0 text-[#ff0000]" />
+                    ) : isInstagram ? (
                       <Instagram className="size-2.5 shrink-0 text-[#c13584]" />
                     ) : target.platform === "linkedin" ? (
                       <Linkedin className="size-2.5 shrink-0 text-[#0a66c2]" />

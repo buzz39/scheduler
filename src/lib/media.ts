@@ -51,3 +51,32 @@ export function instagramReelProblem(post: {
   if (post.firstComment?.trim()) return "A first comment is not supported on Instagram. Remove it.";
   return null;
 }
+
+/** Why a post cannot be a YouTube Short, or null when it can. */
+export function youtubeShortProblem(post: {
+  content: string;
+  mediaMimeType?: string | null;
+  firstComment?: string | null;
+}) {
+  if (!isVideoMime(post.mediaMimeType)) return "YouTube posts are published as Shorts. Attach a video.";
+  if (post.content.length > 5000) return "YouTube descriptions can be at most 5,000 characters.";
+  if (post.firstComment?.trim()) return "A first comment is not supported on YouTube. Remove it.";
+  return null;
+}
+
+/** The rules a platform adds on top of the shared upload limits. */
+export function platformProblem(
+  platform: string,
+  post: { content: string; mediaMimeType?: string | null; firstComment?: string | null },
+) {
+  if (platform === "instagram") return instagramReelProblem(post);
+  if (platform === "youtube") return youtubeShortProblem(post);
+  if (platform === "linkedin" && isVideoMime(post.mediaMimeType) && post.mediaMimeType !== "video/mp4") {
+    return "LinkedIn only accepts MP4 video.";
+  }
+  return null;
+}
+
+/** Targets that publish nothing but video, so only the composer can use them. */
+export const isVideoOnlyPlatform = (platform: string) =>
+  platform === "instagram" || platform === "youtube";

@@ -68,6 +68,21 @@ export function buildTargets(
   for (const account of accounts) {
     // Meta's Graph API cannot publish to personal profiles, so a Facebook
     // account only exposes its Pages. LinkedIn keeps the member target.
+    if (account.provider === "youtube") {
+      targets.push({
+        value: encodeTarget(account.id),
+        accountId: account.id,
+        pageId: null,
+        targetType: "member",
+        platform: "youtube",
+        label: account.display_name,
+        subtitle: "YouTube Shorts",
+        avatarUrl: account.avatar_url,
+        canPublish: account.status === "connected",
+        disabledReason: account.status !== "connected" ? "Reconnect this YouTube channel." : undefined,
+      });
+    }
+
     if (account.provider === "linkedin") {
       const memberScope = hasScope(account.scopes, LINKEDIN_MEMBER_SCOPE);
       targets.push({
@@ -211,6 +226,17 @@ export async function resolveTarget(
       targetType: "organization" as const,
       account,
       page,
+    };
+  }
+
+  if (account.provider === "youtube") {
+    if (pageId) return { ok: false as const, error: "Choose your YouTube channel." };
+    return {
+      ok: true as const,
+      provider: "youtube" as const,
+      targetType: "member" as const,
+      account,
+      page: null,
     };
   }
 

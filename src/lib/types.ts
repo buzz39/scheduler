@@ -8,7 +8,7 @@ export type PostStatus =
 
 export type TargetType = "member" | "organization";
 
-export type SocialProvider = "linkedin" | "facebook" | "instagram";
+export type SocialProvider = "linkedin" | "facebook" | "instagram" | "youtube";
 
 export type AccountStatus = "connected" | "needs_reconnect" | "disconnected";
 

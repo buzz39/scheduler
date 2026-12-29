@@ -35,6 +35,13 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ''
+  YouTubeClientId:
+    Type: String
+    Default: ''
+  YouTubeClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
 
 Resources:
   ScheduleRoleForFunction:
@@ -78,6 +85,8 @@ Resources:
           LINKEDIN_CLIENT_SECRET: !Ref LinkedInClientSecret
           FACEBOOK_APP_ID: !Ref FacebookAppId
           FACEBOOK_APP_SECRET: !Ref FacebookAppSecret
+          YOUTUBE_CLIENT_ID: !Ref YouTubeClientId
+          YOUTUBE_CLIENT_SECRET: !Ref YouTubeClientSecret
           SCHEDULE_NAME: !Sub 'linkflow-${EnvironmentName}-next'
           SCHEDULE_ROLE_ARN: !GetAtt ScheduleRoleForFunction.Arn
       Policies:

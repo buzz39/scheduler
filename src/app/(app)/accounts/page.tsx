@@ -9,6 +9,7 @@ import {
   Clock3,
   ExternalLink,
   Facebook,
+  Youtube,
   FlaskConical,
   KeyRound,
   Linkedin,
@@ -35,6 +36,7 @@ import {
   getFacebookScopes,
   getLinkedInScopes,
   isFacebookConfigured,
+  isYouTubeConfigured,
   isFacebookMockMode,
   isLinkedInConfigured,
   isLinkedInMockMode,
@@ -247,6 +249,39 @@ function PageRow({ page, summary }: { page: SocialPage; summary?: TargetSummary 
       </div>
       <ChevronRight className="mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
     </Link>
+  );
+}
+
+function YouTubeCard({ account, demo }: { account: SocialAccount; demo: boolean }) {
+  const status = STATUS[account.status];
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <TargetAvatar
+            name={account.display_name}
+            src={account.avatar_url}
+            provider="youtube"
+            className="size-11"
+          />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <CardTitle className="truncate">{account.display_name}</CardTitle>
+              <Badge variant="outline" className="gap-1">
+                <Youtube className="size-2.5" /> YouTube
+              </Badge>
+              <Badge variant={status.variant}>{status.label}</Badge>
+            </div>
+            <CardDescription>Publishes Shorts from the composer.</CardDescription>
+          </div>
+        </div>
+        <DisconnectAccountButton
+          accountId={account.id}
+          accountName={account.display_name}
+          disabled={demo}
+        />
+      </CardHeader>
+    </Card>
   );
 }
 
@@ -574,7 +609,8 @@ function OAuthResultBanner({
 
   const message = error || notice;
   const success = !error && connected === "1";
-  const platform = provider === "facebook" ? "Facebook" : "LinkedIn";
+  const platform =
+    provider === "youtube" ? "YouTube" : provider === "facebook" ? "Facebook" : "LinkedIn";
 
   return (
     <div
@@ -644,6 +680,7 @@ export default async function AccountsPage({
     hasOrganizationPublishScope(requestedSplit.organization) &&
     hasOrganizationAdminScope(requestedSplit.organization);
   const facebookScopes = getFacebookScopes().split(/[\s,]+/).filter(Boolean);
+  const youtubeConfigured = isYouTubeConfigured();
   const linkedinAccounts = overview.accounts.filter((account) => account.provider === "linkedin");
   const linkedinPages = overview.pages.filter((page) => page.provider === "linkedin");
 
@@ -667,6 +704,13 @@ export default async function AccountsPage({
               mock={facebookMock}
               size="sm"
             />
+            {youtubeConfigured && !session.demo && (
+              <Button asChild variant="secondary" size="sm">
+                <a href="/api/youtube/connect">
+                  <Youtube className="size-4" /> Connect YouTube
+                </a>
+              </Button>
+            )}
           </div>
         }
       />
@@ -755,7 +799,14 @@ export default async function AccountsPage({
           />
         ) : (
           <div className="space-y-4">
-            {overview.accounts.map((account) => (
+            {overview.accounts
+              .filter((account) => account.provider === "youtube")
+              .map((account) => (
+                <YouTubeCard key={account.id} account={account} demo={session.demo} />
+              ))}
+            {overview.accounts
+              .filter((account) => account.provider !== "youtube")
+              .map((account) => (
               <AccountCard
                 key={account.id}
                 account={account}

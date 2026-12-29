@@ -10,10 +10,12 @@ import {
   getAppUrl,
   isBackendConfigured,
   isFacebookConfigured,
+  isYouTubeConfigured,
   isLinkedInConfigured,
 } from "@/lib/env";
 import { getLinkedInRedirectUri } from "@/lib/linkedin/oauth";
 import { getFacebookRedirectUri } from "@/lib/facebook/oauth";
+import { getYouTubeRedirectUri } from "@/lib/youtube/oauth";
 import { isStorageConfigured } from "@/lib/storage";
 import { isTokenKeyConfigured } from "@/lib/tokens/crypto";
 
@@ -53,6 +55,11 @@ export default function SetupPage() {
       label: "Facebook app (optional)",
       ready: isFacebookConfigured(),
       detail: `Redirect URL: ${getFacebookRedirectUri(appUrl)}`,
+    },
+    {
+      label: "YouTube app (optional)",
+      ready: isYouTubeConfigured(),
+      detail: `Redirect URL: ${getYouTubeRedirectUri(appUrl)}`,
     },
   ];
 

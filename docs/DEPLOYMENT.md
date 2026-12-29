@@ -90,3 +90,24 @@ the app's request, redeploy and reconnect:
 ```bash
 aws amplifygen3 var set FACEBOOK_SCOPES "public_profile pages_show_list pages_read_engagement pages_manage_posts business_management" --env <preview|production>
 ```
+
+## YouTube Shorts (optional)
+
+1. In Google Cloud, create a project and enable **YouTube Data API v3**.
+2. Configure the OAuth consent screen and add the scopes `youtube.upload` and `youtube.readonly`.
+3. Create an OAuth client of type **Web application** with the redirect URI
+   `https://<environment-url>/api/youtube/callback`.
+4. Deploy the code, then set the credentials and redeploy:
+
+```bash
+YOUTUBE_CLIENT_ID=<id> YOUTUBE_CLIENT_SECRET=<secret> node scripts/setup-aws.mjs --env <preview|production> --app-url https://<your-app-url>
+```
+
+Limits set by Google:
+
+- Until the API project passes YouTube's compliance audit, every upload through it stays **private**.
+- While the consent screen is in **Testing**, only listed test users can connect, and the sign-in
+  expires after 7 days.
+
+Shorts are uploaded as public and **not made for kids**. Change that in YouTube Studio if a video is
+aimed at children. The first line of the post becomes the title.

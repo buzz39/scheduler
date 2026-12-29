@@ -1,5 +1,6 @@
 "use client";
 
+import { isVideoOnlyPlatform } from "@/lib/media";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -66,7 +67,7 @@ export function QueueView({ data }: { data: QueueData }) {
   const timezone = data.settings.timezone;
   const [paused, setPaused] = useState(data.settings.is_paused);
   const firstTarget =
-    data.targets.find((target) => target.canPublish && target.platform !== "instagram")?.value ?? "";
+    data.targets.find((target) => target.canPublish && !isVideoOnlyPlatform(target.platform))?.value ?? "";
 
   const [content, setContent] = useState("");
   const [target, setTarget] = useState(firstTarget);
@@ -356,7 +357,7 @@ export function QueueView({ data }: { data: QueueData }) {
             <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
               <div className="w-full sm:w-[260px]">
                 <TargetSelect
-                  targets={data.targets.filter((item) => item.platform !== "instagram")}
+                  targets={data.targets.filter((item) => !isVideoOnlyPlatform(item.platform))}
                   value={target}
                   onChange={setTarget}
                   size="sm"

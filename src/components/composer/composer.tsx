@@ -45,7 +45,7 @@ import {
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   isAllowedMime,
-  instagramReelProblem, isVideoMime,
+  isVideoMime, isVideoOnlyPlatform, platformProblem,
   reelProblem,
 } from "@/lib/media";
 import type { PostStatus, PublishTargetOption } from "@/lib/types";
@@ -223,20 +223,14 @@ export function Composer({
       setError(selected?.disabledReason ?? "That publishing target can't publish yet.");
       return;
     }
-    if (hasVideo && selected.platform === "linkedin") {
-      setError("Video is published as a Reel. Choose a Facebook Page or Instagram, or remove the video.");
+    const problem = platformProblem(selected.platform, {
+      content,
+      mediaMimeType: mediaUrl ? mediaMimeType : null,
+      firstComment,
+    });
+    if (problem) {
+      setError(problem);
       return;
-    }
-    if (selected.platform === "instagram") {
-      const problem = instagramReelProblem({
-        content,
-        mediaMimeType: mediaUrl ? mediaMimeType : null,
-        firstComment,
-      });
-      if (problem) {
-        setError(problem);
-        return;
-      }
     }
 
     let scheduledFor: string | null = null;
@@ -428,9 +422,10 @@ export function Composer({
             />
             {hasVideo && (
               <p className="text-muted-foreground mt-2 text-[10.5px] leading-relaxed">
-                This publishes as a public Reel on{" "}
-                {selected?.platform === "instagram" ? "Instagram" : "your Facebook Page"}, with the post
-                content as its caption. Use a vertical 9:16 video, 3–90 seconds.
+                {selected?.platform === "youtube"
+                  ? "This publishes as a public YouTube Short, not made for kids. The first line is the title and the whole text is the description."
+                  : "This publishes as a public video post, with the post content as its caption."}{" "}
+                Use a vertical 9:16 video, 3–90 seconds. LinkedIn needs MP4.
               </p>
             )}
             {mediaUrl && !hasVideo && (
@@ -452,8 +447,8 @@ export function Composer({
           <div
             className={cn(
               "mt-4 border-t border-border/70 pt-4",
-              // Instagram has no first comment; keep it visible if text must be removed.
-              selected?.platform === "instagram" && !firstComment && "hidden",
+              // Instagram and YouTube have no first comment; keep it visible if text must be removed.
+              isVideoOnlyPlatform(selected?.platform ?? "") && !firstComment && "hidden",
             )}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -560,7 +555,9 @@ export function Composer({
             <Eye className="size-3.5" /> Live preview
           </span>
           <Badge variant="outline" className="text-[9.5px]">
-            {selected?.platform === "instagram"
+            {selected?.platform === "youtube"
+              ? "YouTube Short"
+              : selected?.platform === "instagram"
               ? "Instagram Reel"
               : selected?.platform === "facebook"
               ? "Facebook Page"
@@ -569,7 +566,7 @@ export function Composer({
                 : "Personal profile"}
           </Badge>
         </div>
-        {selected?.platform === "facebook" || selected?.platform === "instagram" ? (
+        {hasVideo || (selected && selected.platform !== "linkedin") ? (
           <FacebookPostPreview
             content={content}
             authorName={selected?.label ?? "Your Facebook Page"}
@@ -584,7 +581,7 @@ export function Composer({
             authorName={selected?.label ?? "Your LinkedIn profile"}
             authorHeadline={selected?.subtitle ?? "LinkedIn member"}
             authorAvatar={selected?.avatarUrl ?? null}
-            imageUrl={hasVideo ? null : mediaUrl}
+            imageUrl={mediaUrl}
             targetType={selected?.targetType ?? "member"}
           />
         )}

@@ -35,6 +35,12 @@ export function getFacebookScopes() {
   return isInstagramEnabled() ? `${scopes} instagram_basic instagram_content_publish` : scopes;
 }
 
+export function isYouTubeConfigured() {
+  return Boolean(
+    process.env.YOUTUBE_CLIENT_ID?.trim() && process.env.YOUTUBE_CLIENT_SECRET?.trim(),
+  );
+}
+
 export function isInstagramEnabled() {
   return process.env.INSTAGRAM_ENABLED === "true";
 }

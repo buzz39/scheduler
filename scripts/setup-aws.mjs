@@ -109,6 +109,8 @@ try {
     ["LINKEDIN_CLIENT_SECRET", "LinkedInClientSecret", true],
     ["FACEBOOK_APP_ID", "FacebookAppId", false],
     ["FACEBOOK_APP_SECRET", "FacebookAppSecret", true],
+    ["YOUTUBE_CLIENT_ID", "YouTubeClientId", false],
+    ["YOUTUBE_CLIENT_SECRET", "YouTubeClientSecret", true],
   ]) {
     const value = process.env[name]?.trim();
     if (!value) continue;

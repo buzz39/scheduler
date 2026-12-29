@@ -1,3 +1,4 @@
+import { isVideoOnlyPlatform } from "@/lib/media";
 import type { Metadata } from "next";
 import { CalendarRange } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -28,7 +29,7 @@ export default async function PlannerPage() {
       />
       <PlanPlanner
         days={7}
-        targets={overview.targets.filter((target) => target.platform !== "instagram")}
+        targets={overview.targets.filter((target) => !isVideoOnlyPlatform(target.platform))}
         timezone={timezone}
         defaultTime={defaultTime}
         defaultStartDate={upcomingMonday(timezone)}

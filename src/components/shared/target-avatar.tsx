@@ -1,4 +1,4 @@
-import { Building2, Facebook, Instagram, Linkedin } from "lucide-react";
+import { Building2, Facebook, Instagram, Linkedin, Youtube } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, initials } from "@/lib/utils";
 
@@ -12,7 +12,7 @@ export function TargetAvatar({
   name: string;
   src?: string | null;
   type?: "member" | "organization";
-  provider?: "linkedin" | "facebook" | "instagram";
+  provider?: "linkedin" | "facebook" | "instagram" | "youtube";
   className?: string;
 }) {
   const isFacebook = provider === "facebook";
@@ -22,7 +22,9 @@ export function TargetAvatar({
       <AvatarFallback
         className={cn(
           "rounded-lg text-[10px] font-bold",
-          provider === "instagram"
+          provider === "youtube"
+            ? "bg-[#ff0000] text-white"
+            : provider === "instagram"
             ? "bg-[#c13584] text-white"
             : isFacebook
             ? "bg-[#1877f2] text-white"
@@ -31,7 +33,9 @@ export function TargetAvatar({
               : "brand-gradient text-white",
         )}
       >
-        {provider === "instagram" ? (
+        {provider === "youtube" ? (
+          <Youtube className="size-3.5" />
+        ) : provider === "instagram" ? (
           <Instagram className="size-3.5" />
         ) : isFacebook ? (
           <Facebook className="size-3.5" />

@@ -55,6 +55,7 @@ import { cn, formatNumber, initials, truncate } from "@/lib/utils";
 function TargetLine({ post }: { post: PostWithRelations }) {
   const isOrg = post.target_type === "organization";
   const isInstagram = post.page?.provider === "instagram";
+  const isYouTube = post.account?.provider === "youtube";
   const isFacebook = post.account?.provider === "facebook";
   const name = isOrg ? post.page?.name : post.account?.display_name;
   const avatar = isOrg ? post.page?.logo_url : post.account?.avatar_url;
@@ -65,7 +66,9 @@ function TargetLine({ post }: { post: PostWithRelations }) {
         <AvatarFallback
           className={cn(
             "rounded-md text-[9px] font-bold",
-            isInstagram
+            isYouTube
+              ? "bg-[#ff0000] text-white"
+              : isInstagram
               ? "bg-[#c13584] text-white"
               : isFacebook
               ? "bg-[#1877f2] text-white"
@@ -74,7 +77,7 @@ function TargetLine({ post }: { post: PostWithRelations }) {
                 : "brand-gradient text-white",
           )}
         >
-          {isInstagram ? "ig" : isFacebook ? "f" : isOrg ? "in" : initials(name)}
+          {isYouTube ? "yt" : isInstagram ? "ig" : isFacebook ? "f" : isOrg ? "in" : initials(name)}
         </AvatarFallback>
       </Avatar>
       <span className="truncate text-[11.5px] font-medium">{name ?? "Publishing target"}</span>
@@ -82,7 +85,7 @@ function TargetLine({ post }: { post: PostWithRelations }) {
         variant={isFacebook ? "default" : "violet"}
         className="shrink-0 px-1.5 py-0 text-[9px]"
       >
-        {isInstagram ? "Instagram" : isFacebook ? "Facebook" : "Page"}
+        {isYouTube ? "YouTube" : isInstagram ? "Instagram" : isFacebook ? "Facebook" : isOrg ? "Page" : "LinkedIn"}
       </Badge>
     </div>
   );
@@ -146,7 +149,9 @@ export function PostCard({
       ? "Scheduled for"
       : "Created";
   const providerLabel =
-    post.page?.provider === "instagram"
+    post.account?.provider === "youtube"
+      ? "YouTube"
+      : post.page?.provider === "instagram"
       ? "Instagram"
       : post.account?.provider === "facebook"
         ? "Facebook"
