@@ -27,7 +27,7 @@ import { TargetSelect } from "@/components/shared/target-select";
 import { LinkedInPostPreview } from "@/components/shared/linkedin-preview";
 import { FacebookPostPreview } from "@/components/shared/facebook-preview";
 import { savePost } from "@/lib/actions/posts";
-import { createClient } from "@/lib/supabase/client";
+import { uploadMedia } from "@/lib/upload";
 import {
   addDaysToDateKey,
   formatInZone,
@@ -41,11 +41,9 @@ import {
   MAX_POST_LENGTH,
   countCharacters,
 } from "@/lib/validation";
-import { randomUUID } from "@/lib/uuid";
 import {
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
-  extForMime,
   isAllowedMime,
   isVideoMime,
   reelProblem,
@@ -104,13 +102,11 @@ function readVideoInfo(file: File) {
 export function Composer({
   targets,
   timezone,
-  userId,
   demo,
   initial,
 }: {
   targets: PublishTargetOption[];
   timezone: string;
-  userId: string;
   demo: boolean;
   initial: ComposerInitial;
 }) {
@@ -171,23 +167,16 @@ export function Composer({
       }
     }
     if (demo) {
-      setError("Demo mode cannot upload files. Connect Supabase to attach media.");
+      setError("Demo mode cannot upload files. Sign in to attach media.");
       return;
     }
 
     setUploading(true);
     try {
-      const supabase = createClient();
-      const path = `${userId}/${randomUUID()}.${extForMime(file.type)}`;
-      const { error: uploadError } = await supabase.storage
-        .from("post-media")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (uploadError) throw new Error(uploadError.message);
-
-      const { data } = await supabase.storage.from("post-media").createSignedUrl(path, 3600);
-      setMediaPath(path);
+      const uploaded = await uploadMedia(file);
+      setMediaPath(uploaded.path);
       setMediaMimeType(file.type);
-      setMediaUrl(data?.signedUrl ?? null);
+      setMediaUrl(uploaded.url);
       toast.success(video ? "Video uploaded" : "Image uploaded");
     } catch (uploadError) {
       setError(
@@ -596,7 +585,7 @@ export function Composer({
         {demo && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2.5 text-[11px] text-amber-700 dark:text-amber-300">
             <UploadCloud className="mt-0.5 size-3.5 shrink-0" />
-            Demo mode is read-only. Connect Supabase and sign in to save posts and upload images.
+            Demo mode is read-only. Sign in to save posts and upload images.
           </div>
         )}
       </aside>

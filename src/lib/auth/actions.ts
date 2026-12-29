@@ -1,12 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import {
+  authRequest,
+  isSessionCookieName,
+  readSessionCookie,
+  sessionCookieHeader,
+  sessionCookieOptions,
+} from "@/lib/backend/auth";
 import { getAppUrl } from "@/lib/env";
-import { OAUTH_PROVIDER_IDS } from "@/lib/auth/providers";
 import { safeNextPath } from "@/lib/auth/redirect";
 
 const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address");
@@ -17,21 +22,38 @@ const passwordSchema = z
 
 export type AuthState = { error?: string; message?: string; fieldErrors?: Record<string, string> };
 
-function parseAuthError(message: string) {
-  const lower = message.toLowerCase();
-  if (lower.includes("invalid login credentials")) return "Incorrect email or password.";
-  if (lower.includes("email not confirmed"))
-    return "Please confirm your email address before signing in.";
-  if (lower.includes("already registered") || lower.includes("already been registered"))
-    return "An account with this email already exists.";
-  if (lower.includes("rate limit") || lower.includes("too many"))
-    return "Too many attempts. Please wait a moment and try again.";
-  if (lower.includes("password should be"))
-    return "Choose a stronger password (at least 8 characters).";
-  if (lower.includes("provider is not enabled") || lower.includes("unsupported provider"))
-    return "That sign-in provider is not enabled for this project. Use email and password instead.";
-  return message;
+const UNAVAILABLE = "Sign-in is unavailable right now. Please try again in a moment.";
+
+/** Calls the backend's auth API; `error` is a message fit to show. */
+async function callAuth(path: string, body: unknown, cookie?: string) {
+  let response: Response;
+  try {
+    response = await authRequest(path, { method: "POST", body, cookie, origin: getAppUrl() });
+  } catch {
+    return { response: null, code: "", error: UNAVAILABLE };
+  }
+  if (response.ok) return { response, code: "", error: null };
+
+  const failure = (await response.json().catch(() => null)) as {
+    code?: string;
+    message?: string;
+  } | null;
+  const code = failure?.code ?? "";
+  return { response, code, error: parseAuthError(response.status, code, failure?.message) };
 }
+
+function parseAuthError(status: number, code: string, message?: string) {
+  if (status === 429) return "Too many attempts. Please wait a moment and try again.";
+  if (code === "INVALID_EMAIL_OR_PASSWORD") return "Incorrect email or password.";
+  if (code === "EMAIL_NOT_VERIFIED")
+    return "Please confirm your email address before signing in. We've sent you a new link.";
+  if (code.startsWith("USER_ALREADY_EXISTS")) return "An account with this email already exists.";
+  if (code === "PASSWORD_TOO_SHORT") return "Choose a stronger password (at least 8 characters).";
+  if (code === "INVALID_TOKEN") return "That reset link is invalid or has expired. Request a new one.";
+  return status >= 500 ? UNAVAILABLE : (message ?? UNAVAILABLE);
+}
+
+const verificationUrl = () => `${getAppUrl()}/login?reason=confirmed`;
 
 export async function signInAction(
   _prev: AuthState,
@@ -47,47 +69,20 @@ export async function signInAction(
     return { error: "Please check the highlighted fields.", fieldErrors };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: parseAuthError(error.message) };
+  const { response, code, error } = await callAuth("/sign-in/email", parsed.data);
+  if (code === "EMAIL_NOT_VERIFIED") {
+    await callAuth("/send-verification-email", {
+      email: parsed.data.email,
+      callbackURL: verificationUrl(),
+    });
+  }
+  if (error) return { error };
+
+  const session = readSessionCookie(response!);
+  if (!session) return { error: UNAVAILABLE };
+  (await cookies()).set(session.name, session.value, sessionCookieOptions(session));
 
   redirect(safeNextPath(formData.get("next")));
-}
-
-/**
- * Kick off an OAuth sign-in (Google by default).
- *
- * `signInWithOAuth` stores the PKCE code verifier in a cookie, so this must run
- * as a Server Action where `cookies()` can write to the response. The returned
- * provider URL is then followed by the browser; Supabase sends the user back to
- * `/auth/callback`, which exchanges the code for a session cookie.
- */
-export async function signInWithOAuthAction(
-  _prev: AuthState,
-  formData: FormData,
-): Promise<AuthState> {
-  const parsed = z.enum(OAUTH_PROVIDER_IDS).safeParse(formData.get("provider"));
-  if (!parsed.success) return { error: "Unsupported sign-in provider." };
-
-  const supabase = await createClient();
-  const origin = getAppUrl();
-  const next = safeNextPath(formData.get("next"));
-  const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: parsed.data,
-    options: {
-      redirectTo,
-      ...(parsed.data === "google"
-        ? { queryParams: { prompt: "select_account" } }
-        : {}),
-    },
-  });
-
-  if (error) return { error: parseAuthError(error.message) };
-  if (!data.url) return { error: "Could not start sign-in. Please try again." };
-
-  redirect(data.url);
 }
 
 export async function signUpAction(
@@ -114,31 +109,32 @@ export async function signUpAction(
     return { error: "Please check the highlighted fields.", fieldErrors };
   }
 
-  const supabase = await createClient();
-  const origin = getAppUrl();
-  const { data, error } = await supabase.auth.signUp({
+  const { error } = await callAuth("/sign-up/email", {
     email: parsed.data.email,
     password: parsed.data.password,
-    options: {
-      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
-      data: { full_name: parsed.data.fullName },
-    },
+    name: parsed.data.fullName,
+    callbackURL: verificationUrl(),
   });
+  if (error) return { error };
 
-  if (error) return { error: parseAuthError(error.message) };
+  return {
+    message: "Check your inbox to confirm your email address, then sign in.",
+  };
+}
 
-  if (!data.session) {
-    return {
-      message:
-        "Check your inbox to confirm your email address. Once confirmed you'll be signed in automatically.",
-    };
+async function clearSession() {
+  const store = await cookies();
+  for (const { name } of store.getAll()) {
+    if (!isSessionCookieName(name)) continue;
+    // A __Host- cookie is only cleared by a Set-Cookie that is also Secure.
+    store.set(name, "", sessionCookieOptions({ name, value: "", maxAge: 0 }));
   }
-  redirect("/dashboard");
 }
 
 export async function signOutAction() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  const cookie = sessionCookieHeader((await cookies()).getAll());
+  if (cookie) await callAuth("/sign-out", {}, cookie);
+  await clearSession();
   revalidatePath("/", "layout");
   redirect("/login");
 }
@@ -150,12 +146,11 @@ export async function forgotPasswordAction(
   const parsed = emailSchema.safeParse(formData.get("email"));
   if (!parsed.success) return { error: "Enter a valid email address." };
 
-  const supabase = await createClient();
-  const origin = getAppUrl();
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, {
-    redirectTo: `${origin}/auth/callback?next=/reset-password`,
+  const { error } = await callAuth("/request-password-reset", {
+    email: parsed.data,
+    redirectTo: `${getAppUrl()}/reset-password`,
   });
-  if (error) return { error: parseAuthError(error.message) };
+  if (error) return { error };
 
   return {
     message:
@@ -184,17 +179,15 @@ export async function updatePasswordAction(
     return { error: "Please check the highlighted fields.", fieldErrors };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "Your reset session has expired. Request a new link." };
+  const token = z.string().min(1).safeParse(formData.get("token"));
+  if (!token.success) return { error: "Your reset session has expired. Request a new link." };
 
-  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: parseAuthError(error.message) };
+  const { error } = await callAuth("/reset-password", {
+    token: token.data,
+    newPassword: parsed.data.password,
+  });
+  if (error) return { error };
 
-  const headerStore = await headers();
-  const origin = headerStore.get("origin") ?? getAppUrl();
-  await supabase.auth.signOut();
-  redirect(`${origin}/login?reason=password_updated`);
+  await clearSession();
+  redirect("/login?reason=password_updated");
 }

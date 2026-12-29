@@ -7,8 +7,8 @@ import {
   parseFacebookEngagement,
   parseLinkedInEngagement,
   type EngagementCounts,
-} from "../supabase/functions/_shared/engagement";
-import { extractDuplicateUrn } from "../supabase/functions/_shared/linkedin";
+} from "../functions/publisher/shared/engagement";
+import { extractDuplicateUrn } from "../functions/publisher/shared/linkedin";
 
 describe("parseLinkedInEngagement", () => {
   it("reads likes and first-level comments", () => {

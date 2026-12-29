@@ -14,7 +14,7 @@ import {
   refreshLinkedInToken,
   tokenNeedsRefresh,
   type PublishInput,
-} from "../../supabase/functions/_shared/linkedin";
+} from "../../functions/publisher/shared/linkedin";
 
 function baseInput(overrides: Partial<PublishInput> = {}): PublishInput {
   return {

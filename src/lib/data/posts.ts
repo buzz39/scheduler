@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { demoPosts } from "@/lib/demo/fixtures";
 import { hydratePosts, signedMediaUrls } from "@/lib/data/hydrate";
 import { matchesTarget, parseTargetParam, type ParsedTarget } from "@/lib/targets";
@@ -24,15 +24,15 @@ export type ListPostsOptions = {
   limit?: number;
 };
 
-type Supabase = Awaited<ReturnType<typeof createClient>>;
+type Backend = Awaited<ReturnType<typeof createClient>>;
 
 function postCountQuery(
-  supabase: Supabase,
+  backend: Backend,
   workspaceId: string,
   target: ParsedTarget | null,
   status?: PostStatus,
 ) {
-  let query = supabase
+  let query = backend
     .from("posts")
     .select("id", { count: "exact", head: true })
     .eq("workspace_id", workspaceId);
@@ -50,10 +50,10 @@ export async function getPostCounts(
   workspaceId: string,
   target: ParsedTarget | null = null,
 ): Promise<PostCounts> {
-  const supabase = await createClient();
+  const backend = await createClient();
   const results = await Promise.all([
-    postCountQuery(supabase, workspaceId, target),
-    ...POST_STATUSES.map((status) => postCountQuery(supabase, workspaceId, target, status)),
+    postCountQuery(backend, workspaceId, target),
+    ...POST_STATUSES.map((status) => postCountQuery(backend, workspaceId, target, status)),
   ]);
 
   const counts = { all: results[0].count ?? 0 } as PostCounts;
@@ -90,11 +90,11 @@ export async function listPosts(options: ListPostsOptions = {}) {
     };
   }
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const [counts, queryResult] = await Promise.all([
     getPostCounts(session.workspace.id, target),
     (() => {
-      let query = supabase
+      let query = backend
         .from("posts")
         .select("*")
         .eq("workspace_id", session.workspace.id)
@@ -123,8 +123,8 @@ export async function listPosts(options: ListPostsOptions = {}) {
     throw new Error(`Could not load posts: ${queryResult.error.message}`);
   }
 
-  const posts = await hydratePosts(supabase, (queryResult.data ?? []) as Post[]);
-  const signedMedia = await signedMediaUrls(supabase, posts);
+  const posts = await hydratePosts(backend, (queryResult.data ?? []) as Post[]);
+  const signedMedia = await signedMediaUrls(posts);
 
   return {
     posts,
@@ -139,15 +139,15 @@ export async function getPostById(postId: string): Promise<PostWithRelations | n
   if (session.demo) {
     return demoPosts().find((post) => post.id === postId) ?? demoPosts()[7] ?? null;
   }
-  const supabase = await createClient();
-  const { data } = await supabase
+  const backend = await createClient();
+  const { data } = await backend
     .from("posts")
     .select("*")
     .eq("id", postId)
     .eq("workspace_id", session.workspace.id)
     .maybeSingle();
   if (!data) return null;
-  const [post] = await hydratePosts(supabase, [data as Post]);
+  const [post] = await hydratePosts(backend, [data as Post]);
   return post ?? null;
 }
 
@@ -160,8 +160,8 @@ export async function getCalendarPosts(startIso: string, endIso: string) {
     });
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("posts")
     .select("*")
     .eq("workspace_id", session.workspace.id)
@@ -173,7 +173,7 @@ export async function getCalendarPosts(startIso: string, endIso: string) {
     .order("scheduled_for", { ascending: true });
 
   if (error) throw new Error(`Could not load the calendar: ${error.message}`);
-  return hydratePosts(supabase, (data ?? []) as Post[]);
+  return hydratePosts(backend, (data ?? []) as Post[]);
 }
 
 export async function getPublishingLogs(limit = 20): Promise<PublishingLog[]> {
@@ -182,8 +182,8 @@ export async function getPublishingLogs(limit = 20): Promise<PublishingLog[]> {
     const { demoLogs } = await import("@/lib/demo/fixtures");
     return demoLogs(demoPosts());
   }
-  const supabase = await createClient();
-  const { data } = await supabase
+  const backend = await createClient();
+  const { data } = await backend
     .from("publishing_logs")
     .select("*")
     .eq("workspace_id", session.workspace.id)

@@ -1,20 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { isServiceRoleConfigured } from "@/lib/env";
+import { createAdminClient, createClient } from "@/lib/backend/server";
 import { requireSession } from "@/lib/session";
 import type { ActionResult } from "@/lib/types";
 
 const DEMO_ERROR =
-  "This is a read-only demo workspace. Connect Supabase and sign in to manage accounts.";
+  "This is a read-only demo workspace. Sign in to manage accounts.";
 
 export async function disconnectAccount(accountId: string): Promise<ActionResult> {
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
 
-  const supabase = await createClient();
-  const { data: account } = await supabase
+  const backend = await createClient();
+  const { data: account } = await backend
     .from("social_accounts")
     .select("id, display_name")
     .eq("id", accountId)
@@ -22,17 +21,10 @@ export async function disconnectAccount(accountId: string): Promise<ActionResult
     .maybeSingle();
 
   if (!account) return { ok: false, error: "That social account could not be found." };
-  if (!isServiceRoleConfigured()) {
-    return {
-      ok: false,
-      error:
-        "Disconnecting needs SUPABASE_SERVICE_ROLE_KEY on the server so stored tokens can be deleted from Vault. Add it to the hosting environment and try again.",
-    };
-  }
 
   const admin = createAdminClient();
 
-  // Remove tokens from Vault first. If this fails we keep the account so the
+  // Remove stored tokens first. If this fails we keep the account so the
   // user can retry rather than leaving orphaned credentials behind.
   const { error: tokenError } = await admin.rpc("delete_social_tokens", {
     p_account_id: accountId,

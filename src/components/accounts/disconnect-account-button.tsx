@@ -57,7 +57,7 @@ export function DisconnectAccountButton({
           <DialogHeader>
             <DialogTitle>Disconnect {accountName}?</DialogTitle>
             <DialogDescription>
-              LINKFLOW will delete the OAuth tokens from Supabase Vault and remove this account and
+              LINKFLOW will delete the OAuth tokens and remove this account and
               its pages. Scheduled posts stay in your workspace but cannot publish until you
               reconnect a target.
             </DialogDescription>

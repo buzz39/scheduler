@@ -15,7 +15,7 @@ export default defineConfig({
       include: [
         "src/lib/scheduling/**/*.ts",
         "src/lib/validation.ts",
-        "supabase/functions/_shared/**/*.ts",
+        "functions/publisher/shared/**/*.ts",
       ],
       reporter: ["text", "html"],
     },

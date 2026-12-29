@@ -72,7 +72,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
 
         <div className="relative z-10 flex flex-wrap gap-x-5 gap-y-2 text-[10.5px] text-white/65">
-          <span className="inline-flex items-center gap-1.5"><LockKeyhole className="size-3" /> Vault-encrypted tokens</span>
+          <span className="inline-flex items-center gap-1.5"><LockKeyhole className="size-3" /> Encrypted tokens</span>
           <span className="inline-flex items-center gap-1.5"><BadgeCheck className="size-3" /> Official LinkedIn API</span>
           <span className="inline-flex items-center gap-1.5"><CalendarRange className="size-3" /> Asia/Kolkata default</span>
         </div>

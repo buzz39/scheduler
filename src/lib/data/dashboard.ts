@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { demoDashboardData } from "@/lib/demo/fixtures";
 import { hydratePosts } from "@/lib/data/hydrate";
 import { parseTargetParam, type ParsedTarget } from "@/lib/targets";
@@ -17,14 +17,14 @@ import type {
   PostStatus,
 } from "@/lib/types";
 
-type Supabase = Awaited<ReturnType<typeof createClient>>;
+type Backend = Awaited<ReturnType<typeof createClient>>;
 
 /**
  * Start a posts query already scoped to the workspace (RLS) and, when the user
  * picked a page in the dashboard filter, to that exact target.
  */
-function postsQuery(supabase: Supabase, workspaceId: string, target: ParsedTarget | null) {
-  let query = supabase.from("posts").select("*").eq("workspace_id", workspaceId);
+function postsQuery(backend: Backend, workspaceId: string, target: ParsedTarget | null) {
+  let query = backend.from("posts").select("*").eq("workspace_id", workspaceId);
   if (target) {
     query = query.eq("social_account_id", target.accountId);
     query = target.pageId
@@ -35,12 +35,12 @@ function postsQuery(supabase: Supabase, workspaceId: string, target: ParsedTarge
 }
 
 function postCountQuery(
-  supabase: Supabase,
+  backend: Backend,
   workspaceId: string,
   target: ParsedTarget | null,
   status?: PostStatus,
 ) {
-  let query = supabase
+  let query = backend
     .from("posts")
     .select("id", { count: "exact", head: true })
     .eq("workspace_id", workspaceId);
@@ -55,12 +55,12 @@ function postCountQuery(
 }
 
 async function countPosts(
-  supabase: Supabase,
+  backend: Backend,
   workspaceId: string,
   target: ParsedTarget | null,
   status?: PostStatus,
 ) {
-  const { count } = await postCountQuery(supabase, workspaceId, target, status);
+  const { count } = await postCountQuery(backend, workspaceId, target, status);
   return count ?? 0;
 }
 
@@ -75,7 +75,7 @@ export async function getDashboardData(
     return { ...demoDashboardData(target), demo: true, timezone };
   }
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
   const now = new Date();
   const nowIso = now.toISOString();
@@ -98,42 +98,42 @@ export async function getDashboardData(
     failedActivityResult,
     engagementResult,
   ] = await Promise.all([
-    countPosts(supabase, workspaceId, target),
-    countPosts(supabase, workspaceId, target, "scheduled"),
-    countPosts(supabase, workspaceId, target, "published"),
-    countPosts(supabase, workspaceId, target, "draft"),
-    countPosts(supabase, workspaceId, target, "failed"),
-    postsQuery(supabase, workspaceId, target)
+    countPosts(backend, workspaceId, target),
+    countPosts(backend, workspaceId, target, "scheduled"),
+    countPosts(backend, workspaceId, target, "published"),
+    countPosts(backend, workspaceId, target, "draft"),
+    countPosts(backend, workspaceId, target, "failed"),
+    postsQuery(backend, workspaceId, target)
       .eq("status", "scheduled")
       .gte("scheduled_for", nowIso)
       .order("scheduled_for", { ascending: true })
       .limit(1)
       .maybeSingle(),
-    postsQuery(supabase, workspaceId, target)
+    postsQuery(backend, workspaceId, target)
       .eq("status", "scheduled")
       .gte("scheduled_for", nowIso)
       .order("scheduled_for", { ascending: true })
       .limit(5),
-    postsQuery(supabase, workspaceId, target)
+    postsQuery(backend, workspaceId, target)
       .in("status", ["published", "failed"])
       .order("updated_at", { ascending: false })
       .limit(5),
-    postsQuery(supabase, workspaceId, target)
+    postsQuery(backend, workspaceId, target)
       .not("scheduled_for", "is", null)
       .gte("scheduled_for", startIso)
       .lt("scheduled_for", endIso),
-    postsQuery(supabase, workspaceId, target)
+    postsQuery(backend, workspaceId, target)
       .not("published_at", "is", null)
       .gte("published_at", startIso)
       .lt("published_at", endIso),
     // Failures are counted from posts (not publishing_logs) so the number can
     // be scoped to the selected page.
-    postsQuery(supabase, workspaceId, target)
+    postsQuery(backend, workspaceId, target)
       .eq("status", "failed")
       .gte("updated_at", startIso)
       .lt("updated_at", endIso),
     (() => {
-      let query = supabase
+      let query = backend
         .from("posts")
         .select("like_count, comment_count, share_count")
         .eq("workspace_id", workspaceId)
@@ -149,10 +149,10 @@ export async function getDashboardData(
   ]);
 
   const nextPost = nextResult.data
-    ? (await hydratePosts(supabase, [nextResult.data as Post]))[0] ?? null
+    ? (await hydratePosts(backend, [nextResult.data as Post]))[0] ?? null
     : null;
-  const upcoming = await hydratePosts(supabase, (upcomingResult.data ?? []) as Post[]);
-  const recent = await hydratePosts(supabase, (recentResult.data ?? []) as Post[]);
+  const upcoming = await hydratePosts(backend, (upcomingResult.data ?? []) as Post[]);
+  const recent = await hydratePosts(backend, (recentResult.data ?? []) as Post[]);
 
   const activity: ActivityPoint[] = Array.from({ length: 7 }).map((_, index) => {
     const dateKey = addDaysToDateKey(today, index - 6);

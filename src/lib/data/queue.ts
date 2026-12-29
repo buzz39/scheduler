@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { demoPosts, demoQueueSettings } from "@/lib/demo/fixtures";
 import { hydratePosts, signedMediaUrls } from "@/lib/data/hydrate";
 import { getAccountsOverview } from "@/lib/data/accounts";
@@ -62,18 +62,18 @@ export async function getQueueData(): Promise<QueueData> {
     };
   }
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
 
   const [settingsResult, scheduledResult, draftsResult] = await Promise.all([
-    supabase.from("queue_settings").select("*").eq("workspace_id", workspaceId).maybeSingle(),
-    supabase
+    backend.from("queue_settings").select("*").eq("workspace_id", workspaceId).maybeSingle(),
+    backend
       .from("posts")
       .select("*")
       .eq("workspace_id", workspaceId)
       .eq("status", "scheduled")
       .order("scheduled_for", { ascending: true }),
-    supabase
+    backend
       .from("posts")
       .select("*")
       .eq("workspace_id", workspaceId)
@@ -95,9 +95,9 @@ export async function getQueueData(): Promise<QueueData> {
       updated_at: new Date().toISOString(),
     };
 
-  const scheduled = await hydratePosts(supabase, (scheduledResult.data ?? []) as Post[]);
-  const drafts = await hydratePosts(supabase, (draftsResult.data ?? []) as Post[]);
-  const signedMedia = await signedMediaUrls(supabase, [...scheduled, ...drafts]);
+  const scheduled = await hydratePosts(backend, (scheduledResult.data ?? []) as Post[]);
+  const drafts = await hydratePosts(backend, (draftsResult.data ?? []) as Post[]);
+  const signedMedia = await signedMediaUrls([...scheduled, ...drafts]);
 
   const lastScheduled = scheduled.reduce<string | null>((latest, post) => {
     if (!post.scheduled_for) return latest;

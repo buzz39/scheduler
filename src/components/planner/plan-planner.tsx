@@ -27,7 +27,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TargetSelect } from "@/components/shared/target-select";
 import { scheduleWeek } from "@/lib/actions/posts";
-import { createClient } from "@/lib/supabase/client";
+import { discardUpload } from "@/lib/actions/media";
+import { uploadMedia } from "@/lib/upload";
 import {
   addDaysToDateKey,
   dateKeyToUtcDate,
@@ -38,7 +39,6 @@ import {
 } from "@/lib/scheduling/timezone";
 import { MAX_POST_LENGTH, countCharacters } from "@/lib/validation";
 import { MAX_PLAN_DAYS } from "@/lib/scheduling/slots";
-import { randomUUID } from "@/lib/uuid";
 import type { PublishTargetOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +74,6 @@ export function PlanPlanner({
   defaultTime,
   defaultStartDate,
   demo,
-  userId,
   days,
 }: {
   targets: PublishTargetOption[];
@@ -82,7 +81,6 @@ export function PlanPlanner({
   defaultTime: string;
   defaultStartDate: string;
   demo: boolean;
-  userId: string;
   /** Length of the plan: 7 for a week, 30 for a month. */
   days: number;
 }) {
@@ -170,26 +168,17 @@ export function PlanPlanner({
       return;
     }
     if (demo) {
-      setError("Demo mode cannot upload files. Connect Supabase to attach images.");
+      setError("Demo mode cannot upload files. Sign in to attach images.");
       return;
     }
 
     setUploadingIndex(index);
     try {
-      const supabase = createClient();
-      const extension =
-        file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-      const path = `${userId}/${randomUUID()}.${extension}`;
-      const { error: uploadError } = await supabase.storage
-        .from("post-media")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (uploadError) throw new Error(uploadError.message);
-
-      const { data } = await supabase.storage.from("post-media").createSignedUrl(path, 3600);
+      const uploaded = await uploadMedia(file);
       setWeekMedia((current) =>
         current.map((item, i) =>
           i === index
-            ? { path, mimeType: file.type, alt: item?.alt ?? "", url: data?.signedUrl ?? null }
+            ? { path: uploaded.path, mimeType: file.type, alt: item?.alt ?? "", url: uploaded.url }
             : item,
         ),
       );
@@ -216,14 +205,8 @@ export function PlanPlanner({
       return next;
     });
     if (current?.path && !demo) {
-      try {
-        void createClient()
-          .storage.from("post-media")
-          .remove([current.path])
-          .catch(() => {});
-      } catch {
-        // Best-effort cleanup — the database rows are what matter.
-      }
+      // Best-effort cleanup — the database rows are what matter.
+      void discardUpload(current.path).catch(() => {});
     }
   }
 
@@ -622,7 +605,7 @@ export function PlanPlanner({
       {demo && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-3 text-[11.5px] text-amber-700 dark:text-amber-300">
           <span className="font-semibold">Demo mode is read-only.</span> You can explore the planner,
-          but scheduling requires a Supabase project and a connected social account.
+          but scheduling requires signing in and a connected social account.
         </div>
       )}
 

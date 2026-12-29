@@ -8,5 +8,14 @@
     "install": "npm ci",
     "build": "npx @aws-amplifygen3/adapter-nextjs",
     "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "appName": "scheduler",
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": true
+      }
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { demoQueueSettings } from "@/lib/demo/fixtures";
 import { getAccountsOverview } from "@/lib/data/accounts";
 import { getWorkspaceMembers } from "@/lib/data/workspaces";
@@ -36,8 +36,8 @@ export async function getSettingsData() {
 
   const { members, invites } = await getWorkspaceMembers(session.workspace.id);
 
-  const supabase = await createClient();
-  const { data: queue } = await supabase
+  const backend = await createClient();
+  const { data: queue } = await backend
     .from("queue_settings")
     .select("*")
     .eq("workspace_id", session.workspace.id)

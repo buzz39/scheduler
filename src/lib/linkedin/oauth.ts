@@ -58,7 +58,7 @@ export const LINKEDIN_CALLBACK_PATH = "/api/linkedin/callback";
  *
  * LINKEDIN_REDIRECT_URI wins when set, which is useful for local OAuth over an
  * HTTPS tunnel while keeping NEXT_PUBLIC_APP_URL on `http://localhost:3000` so
- * Supabase email links keep working.
+ * other links keep working.
  */
 export function getLinkedInRedirectUri(origin?: string) {
   const override = process.env.LINKEDIN_REDIRECT_URI?.trim();
@@ -82,7 +82,7 @@ export function isSecureRedirectUri(uri: string) {
 
 /**
  * Validate a redirect URI before it is sent anywhere. A common setup mistake is
- * pointing LINKEDIN_REDIRECT_URI at `/auth/callback` (the Supabase Auth route)
+ * pointing LINKEDIN_REDIRECT_URI at `/auth/callback` (an auth route)
  * instead of the LinkedIn route; LinkedIn would happily redirect there and the
  * code would never be exchanged.
  */

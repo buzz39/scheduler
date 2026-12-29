@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient, getCurrentUser } from "@/lib/supabase/server";
+import { storeSocialTokens } from "@/lib/tokens/store";
+import { isTokenKeyConfigured } from "@/lib/tokens/crypto";
+import { createAdminClient, getCurrentUser } from "@/lib/backend/server";
 import {
   getLinkedInScopeList,
   isLinkedInConfigured,
   isLinkedInMockMode,
-  isServiceRoleConfigured,
-  isSupabaseConfigured,
+  isBackendConfigured,
 } from "@/lib/env";
 import {
   buildAuthorizationUrl,
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
   // matches what is registered in the LinkedIn app.
   const origin = resolveRequestOrigin(request);
 
-  if (!isSupabaseConfigured()) {
+  if (!isBackendConfigured()) {
     return NextResponse.redirect(new URL("/setup", origin));
   }
 
@@ -50,10 +51,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (!isServiceRoleConfigured()) {
+  if (!isTokenKeyConfigured()) {
     return NextResponse.redirect(
       new URL(
-        "/accounts?error=SUPABASE_SERVICE_ROLE_KEY%20is%20not%20configured%2C%20so%20LinkedIn%20cannot%20be%20connected%20securely.",
+        "/accounts?error=TOKEN_ENCRYPTION_KEY%20is%20not%20configured%2C%20so%20LinkedIn%20cannot%20be%20connected%20securely.",
         origin,
       ),
     );
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
       const scopes = getLinkedInScopeList();
       const accountPayload = buildMockLinkedInAccount({
         userId: user.id,
-        displayName: mockDisplayName(user),
+        displayName: mockDisplayName({ email: user.email, user_metadata: { name: user.name } }),
         email: user.email ?? null,
         scopes,
       });
@@ -88,7 +89,7 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      const { error: tokenError } = await admin.rpc("store_social_tokens", {
+      const { error: tokenError } = await storeSocialTokens(admin, {
         p_account_id: account.id,
         p_access_token: buildMockAccessToken(),
         p_refresh_token: null,

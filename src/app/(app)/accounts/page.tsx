@@ -101,7 +101,7 @@ function ConnectButton({
     return (
       <Button asChild variant="outline" size={size}>
         <Link href="/setup">
-          <ShieldCheck className="size-4" /> Connect Supabase first
+          <ShieldCheck className="size-4" /> Sign in first
         </Link>
       </Button>
     );
@@ -148,7 +148,7 @@ function ConnectFacebookButton({
     return (
       <Button asChild variant="outline" size={size}>
         <Link href="/setup">
-          <ShieldCheck className="size-4" /> Connect Supabase first
+          <ShieldCheck className="size-4" /> Sign in first
         </Link>
       </Button>
     );
@@ -649,7 +649,7 @@ export default async function AccountsPage({
           </>
         }
         title="Social connections and pages"
-        description="Publish to your LinkedIn profile or company page, and to Facebook Pages. Tokens are stored server-side in Supabase Vault and are never exposed to the browser."
+        description="Publish to your LinkedIn profile or company page, and to Facebook Pages. Tokens are stored encrypted server-side and are never exposed to the browser."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ConnectButton demo={session.demo} configured={configured} mock={mock} size="sm" />
@@ -772,8 +772,8 @@ export default async function AccountsPage({
               {[
                 {
                   icon: KeyRound,
-                  title: "Tokens live in Vault",
-                  body: "Access and refresh tokens are written to Supabase Vault under service-role-only functions. No token column exists on social_accounts.",
+                  title: "Tokens are encrypted",
+                  body: "Access and refresh tokens are encrypted before they are stored, and only server functions can read them. No token column exists on social_accounts.",
                 },
                 {
                   icon: UserRound,

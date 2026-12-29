@@ -6,38 +6,7 @@
  * explicitly public (NEXT_PUBLIC_*).
  */
 
-export function getSupabaseUrl() {
-  return process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
-}
-
-/**
- * Supabase's public client key. Newer projects issue a publishable key
- * (`sb_publishable_…`); older projects use the anon JWT. Support both names so
- * either dashboard value works without code changes.
- */
-export function getSupabasePublicKey() {
-  return (
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-    ""
-  );
-}
-
-export function getSupabaseAnonKey() {
-  return getSupabasePublicKey();
-}
-
-export function getServiceRoleKey() {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
-}
-
-export function isSupabaseConfigured() {
-  return Boolean(getSupabaseUrl() && getSupabaseAnonKey());
-}
-
-export function isServiceRoleConfigured() {
-  return Boolean(getSupabaseUrl() && getServiceRoleKey());
-}
+export { isBackendConfigured } from "@/lib/backend/config";
 
 export function isLinkedInConfigured() {
   return Boolean(
@@ -154,18 +123,6 @@ export function getLinkedInApiVersion() {
   // LinkedIn supports the current version plus the previous eleven monthly
   // versions. Bump this when LinkedIn announces a retirement.
   return process.env.LINKEDIN_API_VERSION?.trim() || "202610";
-}
-
-export function getCronSecret() {
-  return process.env.CRON_SECRET?.trim() ?? "";
-}
-
-export function getFunctionUrl() {
-  if (process.env.SUPABASE_FUNCTION_URL) {
-    return process.env.SUPABASE_FUNCTION_URL.replace(/\/$/, "");
-  }
-  const base = getSupabaseUrl();
-  return base ? `${base}/functions/v1` : "";
 }
 
 export const APP_NAME = "LINKFLOW";

@@ -8,7 +8,7 @@ how retries work, and how duplicates are prevented.
 ## 1. State machine
 
 ```
-                 schedule                cron claim
+                 schedule                   claim   
    draft ──────────────────► scheduled ──────────────► processing
      ▲                          ▲   │                      │
      │                          │   │ cancel               │ success
@@ -69,15 +69,15 @@ The function is `security definer`, revoked from `anon` and `authenticated`, and
 
 ## 3. Publishing attempt
 
-`publishOne()` in `supabase/functions/publish-scheduled-posts/index.ts`:
+`publishOne()` in `functions/publisher/index.ts`:
 
 1. Loads the post, its account, page, and (if present) media.
-2. Fetches tokens through `get_social_tokens(account_id)` — a service-role-only RPC that reads
-   `vault.decrypted_secrets`.
+2. Fetches tokens through `get_social_tokens(account_id)` — a server-only RPC returning ciphertext,
+   which the publisher decrypts.
 3. If the access token expires within **300 seconds** and a refresh token exists, calls LinkedIn's
    token endpoint and persists the new tokens through `store_social_tokens`.
-4. Downloads the private media object from Storage when `post_media` exists.
-5. Calls `publishToLinkedIn()` from `_shared/linkedin.ts`:
+4. Downloads the private media object from S3 when `post_media` exists.
+5. Calls `publishToLinkedIn()` from `shared/linkedin.ts`:
    - uploads the image with `POST /rest/images?action=initializeUpload`, then `PUT`s the bytes
    - `POST /rest/posts` with `X-Restli-Idempotency-Key = posts.idempotency_key`
    - `LinkedIn-Version: LINKEDIN_API_VERSION`
@@ -85,8 +85,8 @@ The function is `security definer`, revoked from `anon` and `authenticated`, and
 6. Writes a `publishing_logs` row for the attempt.
 7. Calls `mark_post_published` or `mark_post_failed`.
 
-The Edge Function processes up to **20 posts per invocation**, sequentially. The cron schedule is
-once per minute.
+The publisher processes up to **20 posts per invocation**, sequentially. After each run it books the next one
+at `next_due_at()`, and a six-hourly sweep catches anything missed.
 
 ---
 
@@ -160,7 +160,7 @@ publishing-fields trigger.
 
 - Due posts remain `scheduled`; nothing is claimed.
 - No retry timers are lost.
-- On resume, the next cron invocation claims all overdue posts in `scheduled_for` order.
+- On resume, the next publisher run claims all overdue posts in `scheduled_for` order.
 
 OAuth connect and queue management remain available while paused.
 
@@ -182,7 +182,7 @@ Every attempt produces one row in `public.publishing_logs`:
 | `is_mock` | True only for simulated publishes |
 | `metadata` | Extra context (provider URL, image URN, timing) |
 
-Logs are insert-only for the Edge Function and readable by the owning user via RLS.
+Logs are insert-only for the publisher and readable by the owning user via RLS.
 
 ---
 
@@ -195,7 +195,7 @@ When `LINKEDIN_MOCK_MODE=true` **and** `LINKFLOW_ENV` is not `production`:
 - `is_mock = true` is stored on the post and the log.
 - The UI shows a persistent mock banner and labels the post.
 
-The function returns HTTP 500 and refuses to run if mock mode is combined with
+The function throws and refuses to run if mock mode is combined with
 `LINKFLOW_ENV=production`. This is intentional: mock results must never be mistaken for real
 publishing.
 

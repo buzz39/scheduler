@@ -5,7 +5,6 @@ import { getAccountsOverview } from "@/lib/data/accounts";
 import { getPostById } from "@/lib/data/posts";
 import { requireSession } from "@/lib/session";
 import { encodeTarget } from "@/lib/validation";
-import { createClient } from "@/lib/supabase/server";
 import { signedMediaUrls } from "@/lib/data/hydrate";
 
 export const metadata: Metadata = { title: "Composer" };
@@ -34,8 +33,7 @@ export default async function ComposerPage({
   let mediaUrl: string | null = null;
   if (source?.media && !session.demo) {
     try {
-      const supabase = await createClient();
-      const urls = await signedMediaUrls(supabase, [source]);
+      const urls = await signedMediaUrls([source]);
       mediaUrl = urls[source.media.storage_path] ?? null;
     } catch {
       mediaUrl = null;
@@ -73,7 +71,6 @@ export default async function ComposerPage({
       <Composer
         targets={overview.targets}
         timezone={session.profile.timezone}
-        userId={session.user.id}
         demo={session.demo}
         initial={initial}
       />

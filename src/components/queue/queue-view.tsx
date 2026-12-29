@@ -230,7 +230,7 @@ export function QueueView({ data }: { data: QueueData }) {
                 <p className="text-muted-foreground mt-1 max-w-lg text-[12px] leading-relaxed">
                   {paused
                     ? "Due posts are held safely. Nothing publishes until you resume — then the queue continues exactly where it left off."
-                    : "Supabase Cron wakes the publishing engine every minute. Due posts publish automatically, with retries and full logging."}
+                    : "The publishing engine wakes when a post is due. Due posts publish automatically, with retries and full logging."}
                 </p>
                 <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
                   <span className="inline-flex items-center gap-1.5">
@@ -307,7 +307,7 @@ export function QueueView({ data }: { data: QueueData }) {
       {data.demo && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-3 text-[11.5px] text-amber-700 dark:text-amber-300">
           <span className="font-semibold">Demo workspace.</span> The queue is read-only. Connect
-          Supabase and sign in to add, pause, reorder and publish real posts.
+          Sign in to add, pause, reorder and publish real posts.
         </div>
       )}
 
