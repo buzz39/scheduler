@@ -86,7 +86,11 @@ try {
   }
 
   const backend = json(["amplifygen3", "backend", "info", "--app", app, "--env", env]);
-  const firstRun = !succeeds(["cloudformation", "describe-stacks", "--stack-name", stack]);
+  // A first deploy that failed leaves an empty stack in review: still a first run.
+  const firstRun =
+    !succeeds(["cloudformation", "describe-stacks", "--stack-name", stack]) ||
+    json(["cloudformation", "describe-stacks", "--stack-name", stack]).Stacks[0].StackStatus ===
+      "REVIEW_IN_PROGRESS";
   const parameters = {
     BackendUrl: backend.BackendUrl,
     BranchArn: backend.BranchArn,
