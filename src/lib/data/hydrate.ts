@@ -16,6 +16,7 @@ type PageRow = {
   name: string;
   logo_url: string | null;
   provider_page_id: string;
+  provider: "linkedin" | "facebook" | "instagram";
 };
 
 type MediaRow = {
@@ -54,7 +55,7 @@ export async function hydratePosts(
     pageIds.length
       ? backend
           .from("social_pages")
-          .select("id, name, logo_url, provider_page_id")
+          .select("id, name, logo_url, provider_page_id, provider")
           .in("id", pageIds)
       : Promise.resolve({ data: [], error: null }),
     backend
@@ -96,6 +97,7 @@ export async function hydratePosts(
             name: page.name,
             logo_url: page.logo_url,
             provider_page_id: page.provider_page_id,
+            provider: page.provider,
           }
         : null,
     };

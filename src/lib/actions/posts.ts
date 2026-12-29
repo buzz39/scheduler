@@ -15,7 +15,7 @@ import {
   scheduleWeekSchema,
   type SavePostInput,
 } from "@/lib/validation";
-import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, isVideoMime } from "@/lib/media";
+import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, instagramReelProblem, isVideoMime } from "@/lib/media";
 import type { ActionResult, Post, PostStatus } from "@/lib/types";
 
 const DEMO_ERROR =
@@ -121,9 +121,18 @@ export async function savePost(
     if (!data.mediaMimeType || !isAllowedMime(data.mediaMimeType)) {
       return { ok: false, error: "Attach a JPEG, PNG or WebP image, or an MP4 or MOV video." };
     }
-    if (isVideoMime(data.mediaMimeType) && target.provider !== "facebook") {
-      return { ok: false, error: "Video is published as a Facebook Reel. Choose a Facebook Page." };
+    if (isVideoMime(data.mediaMimeType) && target.provider === "linkedin") {
+      return { ok: false, error: "Video is published as a Reel. Choose a Facebook Page or Instagram." };
     }
+  }
+
+  if (target.provider === "instagram") {
+    const problem = instagramReelProblem({
+      content: data.content,
+      mediaMimeType: data.mediaPath ? data.mediaMimeType : null,
+      firstComment: data.firstComment,
+    });
+    if (problem) return { ok: false, error: problem };
   }
 
   if (data.id) {
@@ -283,6 +292,9 @@ export async function scheduleWeek(
   const { accountId, pageId } = decodeTarget(data.target);
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
+  if (target.provider === "instagram") {
+    return { ok: false, error: "Schedule Instagram Reels from the composer, with a video attached." };
+  }
 
   const backend = await createClient();
   const workspaceId = session.workspace.id;

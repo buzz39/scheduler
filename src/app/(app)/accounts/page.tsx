@@ -181,6 +181,7 @@ function ConnectFacebookButton({
 }
 
 function PageRow({ page, summary }: { page: SocialPage; summary?: TargetSummary }) {
+  const isInstagram = page.provider === "instagram";
   const isFacebook = page.provider === "facebook";
   return (
     <Link
@@ -210,7 +211,9 @@ function PageRow({ page, summary }: { page: SocialPage; summary?: TargetSummary 
         <p className="text-muted-foreground mt-0.5 text-[10.5px]">
           {formatRole(page.role)}
           {page.vanity_name
-            ? isFacebook
+            ? isInstagram
+              ? ` · instagram.com/${page.vanity_name}`
+              : isFacebook
               ? ` · facebook.com/${page.vanity_name}`
               : ` · linkedin.com/company/${page.vanity_name}`
             : ""}
@@ -234,7 +237,9 @@ function PageRow({ page, summary }: { page: SocialPage; summary?: TargetSummary 
         )}
         {!page.can_publish && (
           <p className="mt-1 text-[10.5px] leading-relaxed text-amber-600 dark:text-amber-400">
-            {isFacebook
+            {isInstagram
+              ? "Reconnect Facebook and allow Instagram publishing."
+              : isFacebook
               ? "Your Facebook user needs an Admin or Editor role on this Page. Ask a Page admin to update your role, then reconnect."
               : "Your LinkedIn member needs a Super Admin or Content Admin role on this page. Ask a page admin to update your role, then reconnect."}
           </p>
@@ -262,6 +267,7 @@ function AccountCard({
 }) {
   const status = STATUS[account.status];
   const accountPages = pages.filter((page) => page.social_account_id === account.id);
+  const instagramCount = accountPages.filter((page) => page.provider === "instagram").length;
   const scopes = new Set(account.scopes ?? []);
   const isFacebook = account.provider === "facebook";
   const mockAccount = isFacebook
@@ -293,9 +299,11 @@ function AccountCard({
             <CardDescription className="truncate">
               {mockAccount
                 ? `Simulated account — no real ${platform} token`
-                : `${account.email ?? `${platform} member`} · ${accountPages.length} ${
+                : `${account.email ?? `${platform} member`} · ${accountPages.length - instagramCount} ${
                     isFacebook ? "Page" : "company page"
-                  }${accountPages.length === 1 ? "" : "s"}`}
+                  }${accountPages.length - instagramCount === 1 ? "" : "s"}${
+                    instagramCount ? ` · ${instagramCount} Instagram` : ""
+                  }`}
             </CardDescription>
             <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
               <span className="inline-flex items-center gap-1">

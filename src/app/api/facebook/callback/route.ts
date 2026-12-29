@@ -11,6 +11,7 @@ import {
   fetchFacebookProfile,
   fetchGrantedScopes,
   getFacebookRedirectUri,
+  instagramPageRows,
 } from "@/lib/facebook/oauth";
 import { resolveRequestOrigin } from "@/lib/http/origin";
 
@@ -184,6 +185,19 @@ export async function GET(request: NextRequest) {
       if (pageError) pageSyncError = pageError.message;
     }
 
+    const instagram = instagramPageRows(pages, {
+      workspaceId,
+      userId: user.id,
+      accountId: account.id,
+      scopes,
+    });
+    if (instagram.length > 0) {
+      const { error: instagramError } = await admin
+        .from("social_pages")
+        .upsert(instagram, { onConflict: "workspace_id,provider,provider_page_id" });
+      if (instagramError) pageSyncError = instagramError.message;
+    }
+
     // A successful read is authoritative: drop Pages the member no longer
     // manages. Never prune after a failed/partial read.
     if (complete && !pageSyncError) {
@@ -203,6 +217,23 @@ export async function GET(request: NextRequest) {
       }
       const { error: pruneError } = await prune;
       if (pruneError) pageSyncError = pruneError.message;
+
+      // Same for Instagram accounts that were unlinked from their Page.
+      let pruneInstagram = admin
+        .from("social_pages")
+        .delete()
+        .eq("workspace_id", workspaceId)
+        .eq("social_account_id", account.id)
+        .eq("provider", "instagram");
+      if (instagram.length > 0) {
+        pruneInstagram = pruneInstagram.not(
+          "provider_page_id",
+          "in",
+          `(${instagram.map((row) => `"${row.provider_page_id.replace(/"/g, "")}"`).join(",")})`,
+        );
+      }
+      const { error: instagramPruneError } = await pruneInstagram;
+      if (instagramPruneError) pageSyncError = instagramPruneError.message;
     }
 
     const publishable = pages.filter((page) => page.canPublish).length;

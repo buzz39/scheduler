@@ -27,10 +27,16 @@ export function isFacebookConfigured() {
  * the other two are needed to list the member's Pages and read engagement.
  */
 export function getFacebookScopes() {
-  return (
+  const scopes =
     process.env.FACEBOOK_SCOPES?.trim() ||
-    "public_profile pages_show_list pages_read_engagement pages_manage_posts"
-  );
+    "public_profile pages_show_list pages_read_engagement pages_manage_posts";
+  // Only asked for when enabled: Meta rejects the whole login if the app does
+  // not have the Instagram use case.
+  return isInstagramEnabled() ? `${scopes} instagram_basic instagram_content_publish` : scopes;
+}
+
+export function isInstagramEnabled() {
+  return process.env.INSTAGRAM_ENABLED === "true";
 }
 
 export function getFacebookScopeList() {

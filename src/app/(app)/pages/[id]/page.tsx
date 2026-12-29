@@ -60,10 +60,14 @@ export default async function PageDetail({
 
   const timezone = data.timezone;
   const isFacebook = page.provider === "facebook";
-  const platform = isFacebook ? "Facebook" : "LinkedIn";
+  const isInstagram = page.provider === "instagram";
+  const platform = isInstagram ? "Instagram" : isFacebook ? "Facebook" : "LinkedIn";
+  const kind = isInstagram ? "Instagram account" : isFacebook ? "Facebook Page" : "LinkedIn company page";
   const role = formatRole(page.role);
   const profileUrl = page.vanity_name
-    ? isFacebook
+    ? isInstagram
+      ? `https://www.instagram.com/${page.vanity_name}`
+      : isFacebook
       ? `https://www.facebook.com/${page.vanity_name}`
       : `https://www.linkedin.com/company/${page.vanity_name}`
     : null;
@@ -87,7 +91,7 @@ export default async function PageDetail({
         <PageHeader
           eyebrow={
             <>
-              {isFacebook ? "Facebook Page" : "LinkedIn company page"}
+              {kind}
               {role ? ` · ${role}` : ""}
             </>
           }

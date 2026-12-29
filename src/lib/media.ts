@@ -31,3 +31,23 @@ export function reelProblem(video: { duration: number; width: number; height: nu
   if (video.width < 540 || video.height < 960) return "Reels need a resolution of at least 540 × 960.";
   return null;
 }
+
+export const INSTAGRAM_CAPTION_LIMIT = 2200;
+export const INSTAGRAM_HASHTAG_LIMIT = 30;
+
+/** Why a post cannot be an Instagram Reel, or null when it can. */
+export function instagramReelProblem(post: {
+  content: string;
+  mediaMimeType?: string | null;
+  firstComment?: string | null;
+}) {
+  if (!isVideoMime(post.mediaMimeType)) return "Instagram posts are published as Reels. Attach a video.";
+  if (post.content.length > INSTAGRAM_CAPTION_LIMIT) {
+    return `Instagram captions can be at most ${INSTAGRAM_CAPTION_LIMIT.toLocaleString("en-US")} characters.`;
+  }
+  if ((post.content.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0) > INSTAGRAM_HASHTAG_LIMIT) {
+    return `Instagram allows at most ${INSTAGRAM_HASHTAG_LIMIT} hashtags.`;
+  }
+  if (post.firstComment?.trim()) return "A first comment is not supported on Instagram. Remove it.";
+  return null;
+}

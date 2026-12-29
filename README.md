@@ -40,6 +40,8 @@ sign-in, data API), media in S3, and a Lambda publisher woken by EventBridge Sch
 - **Schedule Facebook Reels.** Attach an MP4 or MOV (vertical 9:16, 3–90 seconds, up to 50 MB) in
   the composer and target a Facebook Page; the post text becomes the caption. The weekly/monthly
   planner and LinkedIn take images only.
+- **Schedule Instagram Reels** from the composer, through the same Facebook connection. Needs an
+  Instagram Business or Creator account linked to a Page, and `INSTAGRAM_ENABLED=true`.
 - **Write a week or a month in one sitting.** The planner takes either seven or thirty posts, one
   per day, with a shared default time (10:00 AM by default) and per-day overrides.
 - **Schedule all of them in one click.** Timestamps are computed in your timezone (Asia/Kolkata by

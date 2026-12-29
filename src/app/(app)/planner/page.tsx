@@ -28,7 +28,7 @@ export default async function PlannerPage() {
       />
       <PlanPlanner
         days={7}
-        targets={overview.targets}
+        targets={overview.targets.filter((target) => target.platform !== "instagram")}
         timezone={timezone}
         defaultTime={defaultTime}
         defaultStartDate={upcomingMonday(timezone)}

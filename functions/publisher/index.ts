@@ -12,10 +12,12 @@
 //     decrypted here and never leave.
 //   * Mock mode is opt-in and explicitly recorded as is_mock = true.
 //
-// Providers: linkedin (member or company page) and facebook (Page only).
+// Providers: linkedin (member or company page), facebook (Page only) and
+// instagram (Reels, through the Facebook connection).
 
 import { createClient } from "@aws-amplifygen3/backend-client-js";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   CreateScheduleCommand,
   ResourceNotFoundException,
@@ -46,9 +48,10 @@ import {
   fetchFacebookEngagement,
   fetchLinkedInEngagement,
 } from "./shared/engagement.ts";
+import { fetchInstagramEngagement, publishInstagramReel } from "./shared/instagram.ts";
 import { isMockProviderAccountId } from "./shared/mock.ts";
 
-type Provider = "linkedin" | "facebook";
+type Provider = "linkedin" | "facebook" | "instagram";
 
 type PostRow = {
   id: string;
@@ -158,7 +161,7 @@ function timingSafeEqual(a: string, b: string) {
 }
 
 function platformName(provider: Provider) {
-  return provider === "facebook" ? "Facebook" : "LinkedIn";
+  return { linkedin: "LinkedIn", facebook: "Facebook", instagram: "Instagram" }[provider];
 }
 
 function buildMockResult(post: PostRow, provider: Provider): PublishResult {
@@ -232,6 +235,40 @@ async function loadMedia(
   return { bytes, mimeType: media.mime_type, altText: media.alt_text };
 }
 
+/** Instagram accounts hang off a Facebook connection, so the page row decides. */
+async function targetProvider(
+  backend: Backend,
+  accountProvider: string | undefined,
+  pageRowId: string | null,
+): Promise<Provider> {
+  if (accountProvider !== "facebook") return "linkedin";
+  if (!pageRowId) return "facebook";
+  const { data } = await backend
+    .from("social_pages")
+    .select("provider")
+    .eq("id", pageRowId)
+    .maybeSingle<{ provider: string }>();
+  return data?.provider === "instagram" ? "instagram" : "facebook";
+}
+
+/** Instagram downloads the video itself, so it gets a temporary link. */
+async function reelUrl(backend: Backend, postId: string): Promise<string> {
+  const { data: media, error } = await backend
+    .from("post_media")
+    .select("storage_path, mime_type")
+    .eq("post_id", postId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load post media: ${error.message}`);
+  if (!media?.mime_type.startsWith("video/")) {
+    throw new FacebookPublishError("invalid_content", "Instagram Reels need a video.");
+  }
+  return getSignedUrl(
+    s3,
+    new GetObjectCommand({ Bucket: env("BUCKET_NAME"), Key: media.storage_path }),
+    { expiresIn: 3600 },
+  );
+}
+
 async function publishOne(
   backend: Backend,
   post: PostRow,
@@ -261,14 +298,16 @@ async function publishOne(
     .select("provider, provider_account_id, user_id, workspace_id")
     .eq("id", post.social_account_id)
     .maybeSingle<AccountRow>();
-  const provider: Provider = accountRow?.provider === "facebook" ? "facebook" : "linkedin";
+  const provider = await targetProvider(backend, accountRow?.provider, post.social_page_id);
+  // Instagram uses the Facebook member's token, mock switch and refresh flow.
+  const usesFacebook = provider !== "linkedin";
   const platform = platformName(provider);
   // Mock mode is per provider: a workspace can simulate Facebook while
   // LinkedIn publishing is live (or the other way round). Accounts created by
   // a mock connect route are always simulated, whatever this worker's env says:
   // their token can never resolve against the real API, and a real failure
   // would only hide the fact that nothing was ever connected.
-  const mock = mockModes[provider] || isMockProviderAccountId(accountRow?.provider_account_id);
+  const mock = mockModes[usesFacebook ? "facebook" : "linkedin"] || isMockProviderAccountId(accountRow?.provider_account_id);
 
   const { tokens, error: tokenError } = await readTokens(backend, post.social_account_id);
 
@@ -352,9 +391,9 @@ async function publishOne(
   let organizationId: string | null = null;
   let facebookPageId: string | null = null;
 
-  if (provider === "facebook") {
+  if (usesFacebook) {
     if (!post.social_page_id) {
-      const message = "This post targets a Facebook Page but no Page is attached.";
+      const message = `This post targets ${platform} but no page is attached.`;
       await logAttempt(backend, {
         post,
         status: "failure",
@@ -379,12 +418,12 @@ async function publishOne(
       .eq("id", post.social_page_id)
       .eq("workspace_id", post.workspace_id)
       .eq("social_account_id", post.social_account_id)
-      .eq("provider", "facebook")
+      .eq("provider", provider)
       .maybeSingle<PageRow>();
 
     if (!page || !page.can_publish) {
       const message = !page
-        ? "The selected Facebook Page is no longer available."
+        ? `The selected ${platform} account is no longer available.`
         : "Your Facebook user no longer has a Page role that can create content. Ask a Page admin for an Editor or Admin role, then reconnect.";
       await logAttempt(backend, {
         post,
@@ -493,7 +532,7 @@ async function publishOne(
   // Token refresh (provider-specific)
   // -------------------------------------------------------------------------
   const needsRefresh =
-    provider === "facebook"
+    usesFacebook
       ? tokenNeedsRefresh(accessExpiresAt, FACEBOOK_REFRESH_WINDOW_SECONDS)
       : tokenNeedsRefresh(accessExpiresAt);
 
@@ -502,7 +541,7 @@ async function publishOne(
 
   if (!mock && needsRefresh) {
     try {
-      if (provider === "facebook") {
+      if (usesFacebook) {
         const appId = env("FACEBOOK_APP_ID");
         const appSecret = env("FACEBOOK_APP_SECRET");
         const graphVersion = env("FACEBOOK_GRAPH_VERSION") || "v23.0";
@@ -593,6 +632,14 @@ async function publishOne(
   try {
     if (mock) {
       result = buildMockResult(post, provider);
+    } else if (provider === "instagram") {
+      result = await publishInstagramReel({
+        instagramId: facebookPageId!,
+        caption: post.content,
+        videoUrl: await reelUrl(backend, post.id),
+        accessToken,
+        graphVersion: env("FACEBOOK_GRAPH_VERSION") || "v23.0",
+      });
     } else if (provider === "facebook") {
       const media = await loadMedia(backend, post.id);
       const isVideo = Boolean(media?.mimeType.startsWith("video/"));
@@ -759,7 +806,7 @@ async function publishOne(
 
   // The optional first comment is best-effort: the post is already live, so a
   // comment failure must never flip the post to failed or trigger a re-publish.
-  if (!result.isMock && post.first_comment?.trim()) {
+  if (!result.isMock && provider !== "instagram" && post.first_comment?.trim()) {
     try {
       if (provider === "facebook") {
         await commentOnFacebookPost({
@@ -838,6 +885,8 @@ async function syncEngagement(
   const { data, error } = await backend
     .from("posts")
     .select("id, user_id, social_account_id, social_page_id, provider_post_id")
+    // Set only when Instagram published without returning a media id.
+    .not("provider_post_id", "like", "container:%")
     .eq("status", "published")
     .eq("is_mock", false)
     .not("provider_post_id", "is", null)
@@ -864,10 +913,10 @@ async function syncEngagement(
         .select("provider")
         .eq("id", row.social_account_id)
         .maybeSingle<{ provider: Provider }>();
-      const provider: Provider = account?.provider === "facebook" ? "facebook" : "linkedin";
+      const provider = await targetProvider(backend, account?.provider, row.social_page_id);
 
       let counts;
-      if (provider === "facebook") {
+      if (provider !== "linkedin") {
         if (!row.social_page_id) continue;
         const { data: page } = await backend
           .from("social_pages")
@@ -876,7 +925,14 @@ async function syncEngagement(
           .maybeSingle<{ provider_page_id: string }>();
         if (!page?.provider_page_id) continue;
 
-        counts = await fetchFacebookEngagement({
+        counts = provider === "instagram"
+          ? await fetchInstagramEngagement({
+              accessToken: tokens.access_token,
+              instagramId: page.provider_page_id,
+              graphVersion: env("FACEBOOK_GRAPH_VERSION") || "v23.0",
+              providerPostId: row.provider_post_id!,
+            })
+          : await fetchFacebookEngagement({
           accessToken: tokens.access_token,
           pageId: page.provider_page_id,
           graphVersion: env("FACEBOOK_GRAPH_VERSION") || "v23.0",

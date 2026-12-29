@@ -90,6 +90,7 @@ export function buildTargets(
     }
 
     for (const page of pages.filter((item) => item.social_account_id === account.id)) {
+      const isInstagram = page.provider === "instagram";
       const isFacebook = account.provider === "facebook";
       const orgScope = hasOrganizationPublishScope(account.scopes);
       const adminScope = hasOrganizationAdminScope(account.scopes);
@@ -105,9 +106,11 @@ export function buildTargets(
         accountId: account.id,
         pageId: page.id,
         targetType: "organization",
-        platform: account.provider,
+        platform: isInstagram ? "instagram" : account.provider,
         label: page.name,
-        subtitle: isFacebook
+        subtitle: isInstagram
+          ? "Instagram Reels"
+          : isFacebook
           ? "Facebook Page"
           : `Company page${page.role ? ` · ${formatRole(page.role)}` : ""}`,
         avatarUrl: page.logo_url,
@@ -115,7 +118,9 @@ export function buildTargets(
         disabledReason:
           account.status !== "connected"
             ? `Reconnect this ${isFacebook ? "Facebook" : "LinkedIn"} account.`
-            : isFacebook
+            : isInstagram
+              ? "Grant Instagram publishing when you reconnect Facebook."
+              : isFacebook
               ? "You need a Facebook Page role that can create content."
               : !orgScope
                 ? "LinkedIn has not granted w_organization_social."
@@ -182,11 +187,11 @@ export async function resolveTarget(
 
     const { data: page } = await backend
       .from("social_pages")
-      .select("id, workspace_id, user_id, social_account_id, provider_page_id, name, can_publish")
+      .select("id, workspace_id, user_id, social_account_id, provider, provider_page_id, name, can_publish")
       .eq("id", pageId)
       .eq("workspace_id", workspaceId)
       .eq("social_account_id", accountId)
-      .eq("provider", "facebook")
+      .in("provider", ["facebook", "instagram"])
       .maybeSingle();
 
     if (!page) {
@@ -202,7 +207,7 @@ export async function resolveTarget(
 
     return {
       ok: true as const,
-      provider: account.provider as "linkedin" | "facebook",
+      provider: (page.provider === "instagram" ? "instagram" : "facebook") as "facebook" | "instagram",
       targetType: "organization" as const,
       account,
       page,

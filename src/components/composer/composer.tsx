@@ -45,7 +45,7 @@ import {
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   isAllowedMime,
-  isVideoMime,
+  instagramReelProblem, isVideoMime,
   reelProblem,
 } from "@/lib/media";
 import type { PostStatus, PublishTargetOption } from "@/lib/types";
@@ -223,9 +223,20 @@ export function Composer({
       setError(selected?.disabledReason ?? "That publishing target can't publish yet.");
       return;
     }
-    if (hasVideo && selected.platform !== "facebook") {
-      setError("Video is published as a Facebook Reel. Choose a Facebook Page or remove the video.");
+    if (hasVideo && selected.platform === "linkedin") {
+      setError("Video is published as a Reel. Choose a Facebook Page or Instagram, or remove the video.");
       return;
+    }
+    if (selected.platform === "instagram") {
+      const problem = instagramReelProblem({
+        content,
+        mediaMimeType: mediaUrl ? mediaMimeType : null,
+        firstComment,
+      });
+      if (problem) {
+        setError(problem);
+        return;
+      }
     }
 
     let scheduledFor: string | null = null;
@@ -417,8 +428,9 @@ export function Composer({
             />
             {hasVideo && (
               <p className="text-muted-foreground mt-2 text-[10.5px] leading-relaxed">
-                This publishes as a public Reel on your Facebook Page, with the post content as its
-                caption. Use a vertical 9:16 video, 3–90 seconds.
+                This publishes as a public Reel on{" "}
+                {selected?.platform === "instagram" ? "Instagram" : "your Facebook Page"}, with the post
+                content as its caption. Use a vertical 9:16 video, 3–90 seconds.
               </p>
             )}
             {mediaUrl && !hasVideo && (
@@ -437,7 +449,13 @@ export function Composer({
             )}
           </div>
 
-          <div className="mt-4 border-t border-border/70 pt-4">
+          <div
+            className={cn(
+              "mt-4 border-t border-border/70 pt-4",
+              // Instagram has no first comment; keep it visible if text must be removed.
+              selected?.platform === "instagram" && !firstComment && "hidden",
+            )}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="first-comment" className="text-[12.5px]">
                 First comment{" "}
@@ -542,14 +560,16 @@ export function Composer({
             <Eye className="size-3.5" /> Live preview
           </span>
           <Badge variant="outline" className="text-[9.5px]">
-            {selected?.platform === "facebook"
+            {selected?.platform === "instagram"
+              ? "Instagram Reel"
+              : selected?.platform === "facebook"
               ? "Facebook Page"
               : selected?.targetType === "organization"
                 ? "Company page"
                 : "Personal profile"}
           </Badge>
         </div>
-        {selected?.platform === "facebook" ? (
+        {selected?.platform === "facebook" || selected?.platform === "instagram" ? (
           <FacebookPostPreview
             content={content}
             authorName={selected?.label ?? "Your Facebook Page"}

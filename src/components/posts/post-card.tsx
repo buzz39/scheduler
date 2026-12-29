@@ -54,6 +54,7 @@ import { cn, formatNumber, initials, truncate } from "@/lib/utils";
 
 function TargetLine({ post }: { post: PostWithRelations }) {
   const isOrg = post.target_type === "organization";
+  const isInstagram = post.page?.provider === "instagram";
   const isFacebook = post.account?.provider === "facebook";
   const name = isOrg ? post.page?.name : post.account?.display_name;
   const avatar = isOrg ? post.page?.logo_url : post.account?.avatar_url;
@@ -64,14 +65,16 @@ function TargetLine({ post }: { post: PostWithRelations }) {
         <AvatarFallback
           className={cn(
             "rounded-md text-[9px] font-bold",
-            isFacebook
+            isInstagram
+              ? "bg-[#c13584] text-white"
+              : isFacebook
               ? "bg-[#1877f2] text-white"
               : isOrg
                 ? "bg-violet-500/15 text-violet-600 dark:text-violet-300"
                 : "brand-gradient text-white",
           )}
         >
-          {isFacebook ? "f" : isOrg ? "in" : initials(name)}
+          {isInstagram ? "ig" : isFacebook ? "f" : isOrg ? "in" : initials(name)}
         </AvatarFallback>
       </Avatar>
       <span className="truncate text-[11.5px] font-medium">{name ?? "Publishing target"}</span>
@@ -79,7 +82,7 @@ function TargetLine({ post }: { post: PostWithRelations }) {
         variant={isFacebook ? "default" : "violet"}
         className="shrink-0 px-1.5 py-0 text-[9px]"
       >
-        {isFacebook ? "Facebook" : "Page"}
+        {isInstagram ? "Instagram" : isFacebook ? "Facebook" : "Page"}
       </Badge>
     </div>
   );
@@ -142,7 +145,12 @@ export function PostCard({
     : post.scheduled_for
       ? "Scheduled for"
       : "Created";
-  const providerLabel = post.account?.provider === "facebook" ? "Facebook" : "LinkedIn";
+  const providerLabel =
+    post.page?.provider === "instagram"
+      ? "Instagram"
+      : post.account?.provider === "facebook"
+        ? "Facebook"
+        : "LinkedIn";
 
   return (
     <article

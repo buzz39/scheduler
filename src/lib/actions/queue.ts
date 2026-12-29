@@ -56,6 +56,9 @@ export async function addToQueue(input: {
   const { accountId, pageId } = decodeTarget(parsed.data.target);
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
+  if (target.provider === "instagram") {
+    return { ok: false, error: "Schedule Instagram Reels from the composer, with a video attached." };
+  }
 
   const backend = await createClient();
   const workspaceId = session.workspace.id;

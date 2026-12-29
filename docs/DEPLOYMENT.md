@@ -63,3 +63,20 @@ publisher.
   without use (`aws amplifygen3 backend resume`). A paused backend publishes nothing.
 - Engagement counts refresh when the publisher runs: at each due post and every six hours.
 - Losing `TOKEN_ENCRYPTION_KEY` means every account has to be reconnected.
+
+## Instagram Reels (optional)
+
+1. Make the Instagram account a Business or Creator account and link it to a Facebook Page you manage.
+2. In your Meta app, add the Instagram use case with `instagram_basic` and `instagram_content_publish`.
+   With Facebook Login for Business, add both to the login configuration. People without a role on
+   the app can only connect after Meta approves those permissions.
+3. Deploy the code first, so the database migration is applied, then set the flag and redeploy:
+
+```bash
+INSTAGRAM_ENABLED=true node scripts/setup-aws.mjs --env <preview|production> --app-url https://<your-app-url>
+```
+
+4. Reconnect Facebook on the Accounts page. The Instagram account appears as its own target.
+
+Reels are scheduled from the composer, with a video and a caption of at most 2,200 characters and
+30 hashtags. The planners, the queue form and first comments do not support Instagram.
