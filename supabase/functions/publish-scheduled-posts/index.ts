@@ -90,6 +90,7 @@ type PublishFailure = {
 const workerId = `edge-${crypto.randomUUID()}`;
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const FACEBOOK_REFRESH_WINDOW_SECONDS = 3 * 24 * 60 * 60;
+const START_BUDGET_MS = 45_000;
 
 function env(name: string): string {
   return (Deno.env.get(name) ?? "").trim();
@@ -153,7 +154,7 @@ async function logAttempt(
   if (error) console.error("Failed to write publishing log", error.message);
 }
 
-async function loadImage(
+async function loadMedia(
   supabase: ReturnType<typeof createClient>,
   postId: string,
 ): Promise<{ bytes: Uint8Array; mimeType: string; altText: string | null } | null> {
@@ -172,7 +173,7 @@ async function loadImage(
   if (downloadError || !blob) {
     throw new LinkedInPublishError(
       "image_upload_failed",
-      "The post image could not be loaded from storage.",
+      "The post media could not be loaded from storage.",
       { retryable: true, details: downloadError?.message ?? null },
     );
   }
@@ -541,21 +542,33 @@ async function publishOne(
   // Publish
   // -------------------------------------------------------------------------
   let result: PublishResult;
+  let stillProcessing = false;
   try {
     if (mock) {
       result = buildMockResult(post, provider);
     } else if (provider === "facebook") {
-      const image = await loadImage(supabase, post.id);
-      result = await publishToFacebookPage({
+      const media = await loadMedia(supabase, post.id);
+      const isVideo = Boolean(media?.mimeType.startsWith("video/"));
+      const published = await publishToFacebookPage({
         postId: post.id,
         pageId: facebookPageId!,
         message: post.content,
         accessToken,
         graphVersion: env("FACEBOOK_GRAPH_VERSION") || "v23.0",
-        image,
+        image: isVideo ? null : media,
+        video: isVideo ? media : null,
       });
+      stillProcessing = Boolean(published.stillProcessing);
+      result = published;
     } else {
-      const image = await loadImage(supabase, post.id);
+      const image = await loadMedia(supabase, post.id);
+      if (image?.mimeType.startsWith("video/")) {
+        throw new LinkedInPublishError(
+          "invalid_content",
+          "Video can only be published as a Facebook Reel. Remove it or choose a Facebook Page.",
+          { retryable: false },
+        );
+      }
       result = await publishToLinkedIn({
         postId: post.id,
         memberId: tokens.provider_account_id,
@@ -687,7 +700,9 @@ async function publishOne(
     status: "success",
     message: result.isMock
       ? `Mock publish completed. No content was sent to ${platform}.`
-      : `Published to ${platform}.`,
+      : stillProcessing
+        ? "Facebook accepted the Reel and is still processing it. Check the Page to confirm it appears."
+        : `Published to ${platform}.`,
     provider,
     providerPostId: result.providerPostId,
     httpStatus: result.httpStatus,
@@ -943,6 +958,23 @@ Deno.serve(async (req: Request) => {
   summary.claimed = posts.length;
 
   for (const post of posts) {
+    // A Reel can take a minute to upload and process. Being killed mid-publish
+    // risks a duplicate, so hand unstarted posts to the next tick instead.
+    if (Date.now() - startedAt > START_BUDGET_MS) {
+      const { error } = await supabase
+        .from("posts")
+        .update({
+          status: "scheduled",
+          attempt_count: post.attempt_count - 1,
+          locked_at: null,
+          locked_by: null,
+        })
+        .eq("id", post.id)
+        .eq("status", "processing");
+      if (error) summary.errors.push(`${post.id}: ${error.message}`);
+      continue;
+    }
+
     try {
       const result = await publishOne(supabase, post, mockModes);
       if (result.outcome === "published") summary.published++;

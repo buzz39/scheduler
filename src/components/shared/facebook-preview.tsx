@@ -41,6 +41,7 @@ export function FacebookPostPreview({
   authorHeadline = "Facebook Page",
   authorAvatar,
   imageUrl,
+  isVideo = false,
   timestamp = "Just now",
   isMock = false,
   className,
@@ -51,6 +52,7 @@ export function FacebookPostPreview({
   authorHeadline?: string;
   authorAvatar?: string | null;
   imageUrl?: string | null;
+  isVideo?: boolean;
   timestamp?: string;
   isMock?: boolean;
   className?: string;
@@ -106,11 +108,11 @@ export function FacebookPostPreview({
 
       {imageUrl && (
         <div className="pb-3">
-          <img
-            src={imageUrl}
-            alt="Post attachment"
-            className="max-h-72 w-full object-cover"
-          />
+          {isVideo ? (
+            <video src={imageUrl} controls playsInline preload="metadata" className="max-h-72 w-full bg-black" />
+          ) : (
+            <img src={imageUrl} alt="Post attachment" className="max-h-72 w-full object-cover" />
+          )}
         </div>
       )}
 

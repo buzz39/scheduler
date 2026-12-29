@@ -63,11 +63,12 @@ export function parseLinkedInEngagement(payload: unknown): EngagementCounts {
 export function parseFacebookEngagement(payload: unknown): EngagementCounts {
   const root = (payload ?? {}) as {
     reactions?: { summary?: { total_count?: unknown } };
+    likes?: { summary?: { total_count?: unknown } };
     comments?: { summary?: { total_count?: unknown } };
     shares?: { count?: unknown };
   };
   return {
-    likes: toCount(root.reactions?.summary?.total_count),
+    likes: toCount(root.reactions?.summary?.total_count ?? root.likes?.summary?.total_count),
     comments: toCount(root.comments?.summary?.total_count),
     shares: toCount(root.shares?.count),
   };
@@ -180,7 +181,11 @@ export async function fetchFacebookEngagement(input: {
     });
 
     const params = new URLSearchParams({
-      fields: "reactions.summary(total_count),comments.summary(total_count),shares",
+      // Feed posts are `{page}_{post}`. A bare id is a Reel (a video object),
+      // which has likes rather than reactions and no shares field.
+      fields: input.providerPostId.includes("_")
+        ? "reactions.summary(total_count),comments.summary(total_count),shares"
+        : "likes.summary(total_count),comments.summary(total_count)",
       access_token: pageToken,
     });
 

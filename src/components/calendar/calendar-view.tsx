@@ -17,6 +17,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { isVideoMime } from "@/lib/media";
 import { Button } from "@/components/ui/button";
 import { PostCard } from "@/components/posts/post-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -479,7 +480,7 @@ export function CalendarView({
                       ? formatInZone(post.scheduled_for, timezone, "h:mm a")
                       : "No time"}
                     <Badge variant="outline" className="ml-auto text-[9px]">
-                      {post.media ? "With image" : "Text post"}
+                      {!post.media ? "Text post" : isVideoMime(post.media.mime_type) ? "Reel" : "With image"}
                     </Badge>
                   </div>
                   <PostCard

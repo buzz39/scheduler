@@ -27,6 +27,10 @@ export type FacebookPublishInput = {
   accessToken: string;
   graphVersion: string;
   image?: FacebookPublishImage | null;
+  /** When set, the post is published as a Reel with `message` as its caption. */
+  video?: { bytes: Uint8Array } | null;
+  /** Test hook: pause between Reel status checks. */
+  sleep?: (ms: number) => Promise<void>;
   /** Optional abort signal, supplied by publishToFacebookPage's timeout. */
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -38,6 +42,8 @@ export type FacebookPublishResult = {
   httpStatus: number | null;
   isMock: boolean;
   imageUrn: string | null;
+  /** True when Facebook accepted a Reel but had not finished processing it. */
+  stillProcessing?: boolean;
 };
 
 export type FacebookErrorCode =
@@ -82,6 +88,10 @@ export const FACEBOOK_MESSAGE_LIMIT = 63_206;
 const PHOTO_UPLOAD_TIMEOUT_MS = 60_000;
 const GRAPH_REQUEST_TIMEOUT_MS = 30_000;
 const PHOTO_CLEANUP_TIMEOUT_MS = 5_000;
+const VIDEO_UPLOAD_TIMEOUT_MS = 90_000;
+const REEL_STATUS_POLL_MS = 5_000;
+const REEL_STATUS_ATTEMPTS = 9;
+const REEL_STATUS_WINDOW_MS = 45_000;
 
 export function graphBaseUrl(graphVersion: string) {
   const version = (graphVersion || "v23.0").replace(/^\/+|\/+$/g, "");
@@ -480,6 +490,182 @@ export async function commentOnFacebookPost(input: {
 }
 
 /**
+ * Reels publishing: start a session, send the bytes to Meta's upload host, then
+ * finish with video_state=PUBLISHED. Meta processes the video afterwards.
+ *
+ * Docs: https://developers.facebook.com/docs/video-api/guides/reels-publishing
+ */
+async function publishReel(
+  input: FacebookPublishInput,
+  pageToken: string,
+): Promise<FacebookPublishResult> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const endpoint = `${graphBaseUrl(input.graphVersion)}/${encodeURIComponent(input.pageId)}/video_reels`;
+  const bytes = input.video!.bytes;
+
+  const call = async (url: string, init: RequestInit, context: string, ms: number) =>
+    withTimeout(ms, input.signal, async (signal) => {
+      const response = await fetchImpl(url, { ...init, signal });
+      const text = await response.text().catch(() => "");
+      await ensureOk(response, context, text);
+      try {
+        return JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    });
+
+  const session = await call(
+    endpoint,
+    { method: "POST", body: new URLSearchParams({ upload_phase: "start", access_token: pageToken }) },
+    "start reel upload",
+    GRAPH_REQUEST_TIMEOUT_MS,
+  );
+  const videoId = typeof session.video_id === "string" ? session.video_id : "";
+  const uploadUrl = typeof session.upload_url === "string" ? session.upload_url : "";
+  // The Page token is sent to this URL, so only ever trust Meta's upload host.
+  if (!videoId || !uploadUrl.startsWith("https://rupload.facebook.com/")) {
+    throw new FacebookPublishError(
+      "facebook_server_error",
+      "Facebook did not open a Reel upload session. LINKFLOW will retry automatically.",
+      { retryable: true },
+    );
+  }
+
+  await call(
+    uploadUrl,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `OAuth ${pageToken}`,
+        offset: "0",
+        file_size: String(bytes.byteLength),
+      },
+      body: bytes as unknown as BodyInit,
+    },
+    "upload reel",
+    VIDEO_UPLOAD_TIMEOUT_MS,
+  );
+
+  const published: FacebookPublishResult = {
+    providerPostId: videoId,
+    providerPostUrl: `https://www.facebook.com/reel/${encodeURIComponent(videoId)}`,
+    httpStatus: 200,
+    isMock: false,
+    imageUrn: null,
+  };
+
+  const readStatus = async (ms = GRAPH_REQUEST_TIMEOUT_MS) => {
+    const json = await call(
+      `${graphBaseUrl(input.graphVersion)}/${encodeURIComponent(videoId)}?` +
+        new URLSearchParams({ fields: "status", access_token: pageToken }).toString(),
+      { method: "GET" },
+      "read reel status",
+      ms,
+    );
+    return (json.status ?? {}) as ReelStatus;
+  };
+
+  try {
+    const finish = await call(
+      endpoint,
+      {
+        method: "POST",
+        body: new URLSearchParams({
+          upload_phase: "finish",
+          video_id: videoId,
+          video_state: "PUBLISHED",
+          description: input.message,
+          access_token: pageToken,
+        }),
+      },
+      "publish reel",
+      GRAPH_REQUEST_TIMEOUT_MS,
+    );
+    if (finish.success === false) {
+      throw new FacebookPublishError("invalid_content", "Facebook declined to publish this Reel.");
+    }
+  } catch (error) {
+    // A clear rejection is safe to report as is. A timeout or server error
+    // leaves it unknown whether the Reel went out, and retrying could post it
+    // twice.
+    const definite =
+      error instanceof FacebookPublishError &&
+      !["network_error", "facebook_server_error", "unknown_error"].includes(error.code);
+    if (definite) throw error;
+    const status = await readStatus().catch(() => null);
+    if (!status || !reelWasAccepted(status)) {
+      throw new FacebookPublishError(
+        "unknown_error",
+        "Facebook did not confirm the Reel. Check your Page before retrying, so it is not posted twice.",
+        { retryable: false, details: error instanceof Error ? error.message : String(error) },
+      );
+    }
+  }
+
+  // From here the Reel is Facebook's: a failed status check must never cause a
+  // second upload. Only an explicit processing error fails the post.
+  const deadline = Date.now() + REEL_STATUS_WINDOW_MS;
+  for (let attempt = 0; attempt < REEL_STATUS_ATTEMPTS && Date.now() < deadline; attempt += 1) {
+    const status = await readStatus(10_000).catch(() => null);
+    if (status) {
+      const failure = reelFailure(status);
+      if (failure !== null) {
+        throw new FacebookPublishError(
+          "invalid_content",
+          `Facebook could not process this Reel: ${failure}`,
+        );
+      }
+      if (
+        status.publishing_phase?.status === "complete" ||
+        status.publishing_phase?.publish_status === "published"
+      ) {
+        return published;
+      }
+    }
+    await sleep(REEL_STATUS_POLL_MS);
+  }
+  return { ...published, stillProcessing: true };
+}
+
+type ReelPhase = {
+  status?: string;
+  publish_status?: string;
+  error?: { message?: string };
+  errors?: Array<{ message?: string }>;
+};
+
+type ReelStatus = {
+  video_status?: string;
+  uploading_phase?: ReelPhase;
+  processing_phase?: ReelPhase;
+  publishing_phase?: ReelPhase;
+};
+
+/** The reason Facebook gave, or null when nothing has failed. */
+function reelFailure(status: ReelStatus): string | null {
+  const phases = [status.uploading_phase, status.processing_phase, status.publishing_phase];
+  const message = phases
+    .map((phase) => phase?.error?.message ?? phase?.errors?.[0]?.message)
+    .find(Boolean);
+  const failed =
+    ["error", "upload_failed", "expired"].includes(status.video_status ?? "") ||
+    phases.some((phase) => phase?.status === "error");
+  if (!failed && !message) return null;
+  return message ?? "Check the video format and length.";
+}
+
+function reelWasAccepted(status: ReelStatus) {
+  const phase = status.publishing_phase;
+  return (
+    phase?.status === "in_progress" ||
+    phase?.status === "complete" ||
+    phase?.publish_status === "published"
+  );
+}
+
+/**
  * Publishes a post to a Facebook Page. Never retries internally; the scheduler
  * owns retries so every attempt is claimed and logged exactly once.
  *
@@ -516,6 +702,8 @@ export async function publishToFacebookPage(
     const pageToken = await withTimeout(GRAPH_REQUEST_TIMEOUT_MS, input.signal, (signal) =>
       fetchPageAccessToken({ ...input, signal }),
     );
+
+    if (input.video) return await publishReel(input, pageToken);
 
     // Two-step image publish: upload the photo unpublished, then create a
     // normal feed post that attaches it. A single call to /photos would create

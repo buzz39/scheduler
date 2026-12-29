@@ -49,6 +49,7 @@ import {
 } from "@/lib/actions/posts";
 import { toZonedInputValue, zonedInputToIso } from "@/lib/scheduling/timezone";
 import type { PostWithRelations } from "@/lib/types";
+import { isVideoMime } from "@/lib/media";
 import { cn, formatNumber, initials, truncate } from "@/lib/utils";
 
 function TargetLine({ post }: { post: PostWithRelations }) {
@@ -226,14 +227,23 @@ export function PostCard({
         {post.content}
       </p>
 
-      {mediaUrl && variant === "card" && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={mediaUrl}
-          alt=""
-          className="mt-3 max-h-44 w-full rounded-lg border border-border/60 object-cover"
-        />
-      )}
+      {mediaUrl && variant === "card" &&
+        (isVideoMime(post.media?.mime_type) ? (
+          <video
+            src={mediaUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="mt-3 max-h-44 w-full rounded-lg border border-border/60 object-cover"
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={mediaUrl}
+            alt=""
+            className="mt-3 max-h-44 w-full rounded-lg border border-border/60 object-cover"
+          />
+        ))}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1">

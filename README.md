@@ -38,6 +38,10 @@ an Edge Function publishing worker, and `pg_cron` + `pg_net` scheduling.
 - **Connect Facebook Pages** through Facebook Login. Meta's Graph API only allows automated posting
   to Pages (never personal profiles), so LINKFLOW imports the Pages your role can publish to and
   publishes with `pages_manage_posts`.
+- **Schedule Facebook Reels.** Attach an MP4 or MOV (vertical 9:16, 3–90 seconds, up to 50 MB) in
+  the composer and target a Facebook Page; the post text becomes the caption. The weekly/monthly
+  planner and LinkedIn take images only. Existing installs must apply the
+  `20261229000000_reels_video.sql` migration and redeploy `publish-scheduled-posts`.
 - **Write a week or a month in one sitting.** The planner takes either seven or thirty posts, one
   per day, with a shared default time (10:00 AM by default) and per-day overrides.
 - **Schedule all of them in one click.** Timestamps are computed in your timezone (Asia/Kolkata by
