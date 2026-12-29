@@ -1,6 +1,6 @@
 # Deployment guide
 
-This guide takes LINKFLOW from a local checkout to a production deployment on **Vercel** (Next.js)
+This guide takes LINKFLOW from a local checkout to a production deployment on **Vercel** or **AWS Amplify** (Next.js)
 and **Supabase** (database, auth, storage, Vault, Edge Function, cron).
 
 > Time required: ~30 minutes, mostly waiting for LinkedIn review if you need company pages.
@@ -244,6 +244,26 @@ CRON_SECRET
 4. Deploy.
 
 The app builds without secrets, but auth and publishing require them at runtime.
+
+### AWS Amplify Hosting
+
+Amplify hosts only the Next.js app. Sections 2–4 (Supabase and the Edge Function) still apply.
+
+1. In the Amplify console, create an app from this repository and pick the branch. Amplify reads
+   `amplify.yml` from the repository root.
+2. Under **Hosting → Environment variables**, add the variables listed for Vercel above. Set
+   `NEXT_PUBLIC_APP_URL` to the Amplify or custom domain: the automatic fallback is Vercel-only.
+   The domain is known after the first deploy, so set it then and redeploy.
+3. A variable reaches the server only if `amplify.yml` copies it into `.env.production`. Add any new
+   server variable to that list.
+4. Register `<domain>/auth/callback` in Supabase, and `<domain>/api/linkedin/callback` and
+   `<domain>/api/facebook/callback` in the LinkedIn and Meta apps.
+5. Redeploy after changing a variable; values are fixed at build time.
+
+Server secrets end up inside the build output, so limit who can access the AWS account.
+
+After the first deploy, check sign-in and account connection: OAuth redirects depend on the host
+headers the platform passes to the app.
 
 ### Alternative hosts
 
