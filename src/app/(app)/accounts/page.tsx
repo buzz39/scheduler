@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock3,
-  ExternalLink,
   Facebook,
   Youtube,
   FlaskConical,
@@ -18,13 +17,11 @@ import {
   Send,
   ShieldCheck,
   ThumbsUp,
-  UserRound,
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TargetAvatar } from "@/components/shared/target-avatar";
-import { LocalTime } from "@/components/shared/local-time";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +30,6 @@ import { getAccountsOverview } from "@/lib/data/accounts";
 import { getTargetAnalytics, type TargetSummary } from "@/lib/data/targets";
 import { requireSession } from "@/lib/session";
 import {
-  getFacebookScopes,
   getLinkedInScopes,
   isFacebookConfigured,
   isYouTubeConfigured,
@@ -41,8 +37,6 @@ import {
   isLinkedInConfigured,
   isLinkedInMockMode,
 } from "@/lib/env";
-import { getLinkedInRedirectUri } from "@/lib/linkedin/oauth";
-import { getFacebookRedirectUri } from "@/lib/facebook/oauth";
 import {
   hasOrganizationAdminScope,
   hasOrganizationPublishScope,
@@ -62,22 +56,7 @@ const STATUS: Record<AccountStatus, { label: string; variant: "success" | "warni
   disconnected: { label: "Disconnected", variant: "muted" },
 };
 
-const REQUIRED_SCOPES = [
-  { scope: "openid", label: "Sign in with LinkedIn (OpenID)" },
-  { scope: "profile", label: "Read your basic profile" },
-  { scope: "email", label: "Read the email on your LinkedIn account" },
-  { scope: "w_member_social", label: "Publish as your personal profile" },
-  { scope: "w_organization_social", label: "Publish to company pages (optional)" },
-  { scope: "r_organization_admin", label: "Verify your company page admin role (optional)" },
-  { scope: "rw_organization_admin", label: "Manage company pages (optional, replaces r_organization_admin)" },
-];
 
-const FACEBOOK_REQUIRED_SCOPES = [
-  { scope: "public_profile", label: "Read your basic Facebook profile" },
-  { scope: "pages_show_list", label: "List the Pages you manage" },
-  { scope: "pages_read_engagement", label: "Read Page details" },
-  { scope: "pages_manage_posts", label: "Publish to your Facebook Pages" },
-];
 
 function formatRole(role: string | null) {
   if (!role) return "No role reported";
@@ -289,14 +268,12 @@ function AccountCard({
   account,
   pages,
   summaries,
-  timezone,
   demo,
   organizationScopesConfigured,
 }: {
   account: SocialAccount;
   pages: SocialPage[];
   summaries: Record<string, TargetSummary>;
-  timezone: string;
   demo: boolean;
   organizationScopesConfigured: boolean;
 }) {
@@ -308,7 +285,6 @@ function AccountCard({
   const mockAccount = isFacebook
     ? isMockFacebookAccountId(account.provider_account_id)
     : isMockProviderAccountId(account.provider_account_id);
-  const scopeList = isFacebook ? FACEBOOK_REQUIRED_SCOPES : REQUIRED_SCOPES;
   const platform = isFacebook ? "Facebook" : "LinkedIn";
 
   return (
@@ -340,20 +316,6 @@ function AccountCard({
                     instagramCount ? ` · ${instagramCount} Instagram` : ""
                   }`}
             </CardDescription>
-            <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
-              <span className="inline-flex items-center gap-1">
-                <RefreshCw className="size-2.5" /> Connected{" "}
-                <LocalTime iso={account.connected_at} timeZone={timezone} pattern="MMM d, yyyy" />
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <KeyRound className="size-2.5" /> Token expires{" "}
-                <LocalTime
-                  iso={account.token_expires_at}
-                  timeZone={timezone}
-                  pattern="MMM d, yyyy · h:mm a"
-                />
-              </span>
-            </div>
           </div>
         </div>
         <DisconnectAccountButton
@@ -372,39 +334,6 @@ function AccountCard({
         )}
 
         <div>
-          <p className="mb-1.5 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
-            Granted permissions
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {scopeList.map((item) => {
-              // r_organization_admin and rw_organization_admin are alternatives.
-              const granted =
-                item.scope === "r_organization_admin" || item.scope === "rw_organization_admin"
-                  ? scopes.has("r_organization_admin") || scopes.has("rw_organization_admin")
-                  : scopes.has(item.scope);
-              return (
-                <span
-                  key={item.scope}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                    granted
-                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                      : "border-border bg-muted/50 text-muted-foreground",
-                  )}
-                  title={item.label}
-                >
-                  {granted ? <Check className="size-2.5" /> : <X className="size-2.5" />}
-                  {item.scope}
-                </span>
-              );
-            })}
-          </div>
-          {!isFacebook && !scopes.has("w_organization_social") && (
-            <p className="text-muted-foreground mt-1.5 text-[10.5px]">
-              Personal posting still works. Company page publishing unlocks after LinkedIn approves
-              the Community Management API for your app.
-            </p>
-          )}
           {!isFacebook &&
             organizationScopesConfigured &&
             !mockAccount &&
@@ -669,7 +598,6 @@ export default async function AccountsPage({
   for (const target of analytics.targets) {
     if (target.pageId) summaries[target.pageId] = target;
   }
-  const timezone = session.profile.timezone || "Asia/Kolkata";
   const configured = isLinkedInConfigured();
   const mock = isLinkedInMockMode();
   const facebookConfigured = isFacebookConfigured();
@@ -679,7 +607,6 @@ export default async function AccountsPage({
   const organizationScopesConfigured =
     hasOrganizationPublishScope(requestedSplit.organization) &&
     hasOrganizationAdminScope(requestedSplit.organization);
-  const facebookScopes = getFacebookScopes().split(/[\s,]+/).filter(Boolean);
   const youtubeConfigured = isYouTubeConfigured();
   const linkedinAccounts = overview.accounts.filter((account) => account.provider === "linkedin");
   const linkedinPages = overview.pages.filter((page) => page.provider === "linkedin");
@@ -687,14 +614,7 @@ export default async function AccountsPage({
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <ShieldCheck className="size-3.5" />
-            Official social APIs
-          </>
-        }
-        title="Social connections and pages"
-        description="Publish to your LinkedIn profile or company page, and to Facebook Pages. Tokens are stored encrypted server-side and are never exposed to the browser."
+        title="Accounts"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ConnectButton demo={session.demo} configured={configured} mock={mock} size="sm" />
@@ -773,12 +693,19 @@ export default async function AccountsPage({
         )}
 
         {!session.demo && (
+          <details className="text-[13.5px]">
+            <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
+              Posting to a LinkedIn company page
+            </summary>
+            <div className="mt-3">
           <CompanyPageChecklist
             organizationScopesConfigured={organizationScopesConfigured}
             accounts={linkedinAccounts}
             pages={linkedinPages}
             hasConnectedAccount={linkedinAccounts.length > 0}
           />
+            </div>
+          </details>
         )}
 
         {overview.accounts.length === 0 ? (
@@ -812,7 +739,6 @@ export default async function AccountsPage({
                 account={account}
                 pages={overview.pages}
                 summaries={summaries}
-                timezone={timezone}
                 demo={session.demo}
                 organizationScopesConfigured={organizationScopesConfigured}
               />
@@ -820,120 +746,6 @@ export default async function AccountsPage({
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-primary" /> How the connection stays secure
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  icon: KeyRound,
-                  title: "Tokens are encrypted",
-                  body: "Access and refresh tokens are encrypted before they are stored, and only server functions can read them. No token column exists on social_accounts.",
-                },
-                {
-                  icon: UserRound,
-                  title: "Official OAuth only",
-                  body: "LINKFLOW uses LinkedIn and Facebook Authorization Code flows with a single-use, server-side state value. Passwords and cookies never touch our servers.",
-                },
-                {
-                  icon: Building2,
-                  title: "Publishing rights are verified",
-                  body: "LinkedIn company pages require w_organization_social plus an admin role. Facebook Pages require pages_manage_posts plus a Page role that can create content. Read-only access is shown but blocked.",
-                },
-                {
-                  icon: CheckCircle2,
-                  title: "Every attempt is audited",
-                  body: "Each publish attempt writes an immutable publishing_logs row with HTTP status, provider post id and the exact error code.",
-                },
-              ].map((item) => (
-                <div key={item.title} className="rounded-xl border border-border/70 bg-muted/25 p-3">
-                  <p className="flex items-center gap-1.5 text-[12px] font-semibold">
-                    <item.icon className="size-3.5 text-primary" /> {item.title}
-                  </p>
-                  <p className="text-muted-foreground mt-1 text-[10.5px] leading-relaxed">{item.body}</p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Requested scopes</CardTitle>
-              <CardDescription>Configured through LINKEDIN_SCOPES and FACEBOOK_SCOPES.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                LinkedIn
-              </p>
-              {requestedScopes.map((scope) => (
-                <div
-                  key={scope}
-                  className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/25 px-2.5 py-1.5 text-[11px]"
-                >
-                  <Check className="size-3 text-emerald-500" />
-                  <code>{scope}</code>
-                </div>
-              ))}
-              <p className="pt-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                Facebook
-              </p>
-              {facebookScopes.map((scope) => (
-                <div
-                  key={scope}
-                  className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/25 px-2.5 py-1.5 text-[11px]"
-                >
-                  <Check className="size-3 text-emerald-500" />
-                  <code>{scope}</code>
-                </div>
-              ))}
-              <a
-                href="https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2"
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary mt-1 inline-flex items-center gap-1 text-[10.5px] font-medium hover:underline"
-              >
-                LinkedIn OAuth documentation <ExternalLink className="size-2.5" />
-              </a>
-              <a
-                href="https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow"
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary inline-flex items-center gap-1 text-[10.5px] font-medium hover:underline"
-              >
-                Facebook Login documentation <ExternalLink className="size-2.5" />
-              </a>
-
-              <div className="mt-2 space-y-1.5 border-t border-border/70 pt-2.5">
-                <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Redirect URL in the LinkedIn app
-                </p>
-                <code className="block rounded-lg bg-muted/40 px-2 py-1.5 text-[10px] break-all">
-                  {getLinkedInRedirectUri()}
-                </code>
-                <p className="text-muted-foreground text-[10px] leading-relaxed">
-                  LinkedIn app → Auth → Authorized redirect URLs must contain this exact value.
-                </p>
-              </div>
-
-              <div className="mt-2 space-y-1.5 border-t border-border/70 pt-2.5">
-                <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Valid OAuth redirect URI in the Meta app
-                </p>
-                <code className="block rounded-lg bg-muted/40 px-2 py-1.5 text-[10px] break-all">
-                  {getFacebookRedirectUri()}
-                </code>
-                <p className="text-muted-foreground text-[10px] leading-relaxed">
-                  Meta app → Facebook Login → Settings → Valid OAuth Redirect URIs must contain this
-                  exact value.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
       </div>
     </div>
   );

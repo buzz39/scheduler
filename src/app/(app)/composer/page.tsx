@@ -63,13 +63,7 @@ export default async function ComposerPage({
   return (
     <div>
       <PageHeader
-        eyebrow={editing ? "Editing" : "Composer"}
-        title={editing ? "Edit your post" : "Write something worth publishing"}
-        description={
-          editing
-            ? "Update the content or move it to a different slot. The publishing engine will use the new schedule."
-            : "Draft it once, preview it exactly as it will appear on LinkedIn or Facebook, then schedule it for the right moment."
-        }
+        title={editing ? "Edit post" : "New post"}
       />
       <Composer
         targets={overview.targets}

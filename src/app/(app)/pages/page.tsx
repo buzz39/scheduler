@@ -181,14 +181,7 @@ export default async function PagesPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <LayoutGrid className="size-3.5" />
-            {items.length} {items.length === 1 ? "page" : "pages"}
-          </>
-        }
-        title="One dashboard per page"
-        description="Every Facebook Page and LinkedIn company page with its own numbers: posts published, posts waiting in the queue, failures and lifetime likes, comments and shares."
+        title="Pages"
         actions={
           <>
             <Button asChild variant="outline">

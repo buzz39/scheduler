@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { CalendarDays } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { CalendarView } from "@/components/calendar/calendar-view";
 import { getCalendarPosts } from "@/lib/data/posts";
@@ -39,14 +38,7 @@ export default async function CalendarPage({
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <CalendarDays className="size-3.5" />
-            {timezone}
-          </>
-        }
-        title="Every post, mapped in time"
-        description="Review the month at a glance, switch to week or day for detail, and drag any scheduled post to a new day. LINKFLOW recalculates the exact UTC instant for you."
+        title="Calendar"
       />
       <CalendarView
         initialView={view}

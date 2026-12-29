@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileText, Plus, Search, X } from "lucide-react";
+import { FileText, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PostCard } from "@/components/posts/post-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -71,7 +71,7 @@ function StatusTabs({
 }) {
   const items: (PostStatus | "all")[] = ["all", ...POST_STATUSES];
   return (
-    <div className="flex gap-1 overflow-x-auto pb-1">
+    <div className="border-border flex gap-4 overflow-x-auto border-b">
       {items.map((item) => {
         const params = new URLSearchParams();
         if (item !== "all") params.set("status", item);
@@ -84,21 +84,14 @@ function StatusTabs({
             key={item}
             href={href}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-semibold transition-all",
+              "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2 text-[13.5px]",
               active
-                ? "border-primary/25 bg-primary/10 text-primary shadow-sm"
-                : "border-border bg-card text-muted-foreground hover:border-primary/20 hover:text-foreground",
+                ? "border-foreground font-medium"
+                : "text-muted-foreground hover:text-foreground border-transparent",
             )}
           >
-            {item === "all" ? "All posts" : STATUS_LABELS[item]}
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums",
-                active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
-              )}
-            >
-              {counts[item] ?? 0}
-            </span>
+            {item === "all" ? "All" : STATUS_LABELS[item]}
+            <span className="text-muted-foreground text-[12px] tabular-nums">{counts[item] ?? 0}</span>
           </Link>
         );
       })}
@@ -132,26 +125,10 @@ export default async function PostsPage({
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <FileText className="size-3.5" />
-            {data.counts.all} total
-          </>
-        }
-        title="Every post, one place"
-        description={
-          activeTarget
-            ? `Showing only posts for ${activeTarget.label} (${activeTarget.subtitle.toLowerCase()}).`
-            : "Drafts, scheduled posts and full publishing history. Filter by page and status, search the text, and act on anything that needs attention."
-        }
+        title="Posts"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <TargetFilter targets={analytics.targets} ariaLabel="Filter posts by page" />
-            <Button asChild variant="gradient">
-              <Link href="/composer">
-                <Plus className="size-4" /> New post
-              </Link>
-            </Button>
           </div>
         }
       />
@@ -213,7 +190,7 @@ export default async function PostsPage({
           }
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="space-y-2">
           {data.posts.map((post) => (
             <PostCard
               key={post.id}
@@ -225,12 +202,6 @@ export default async function PostsPage({
         </div>
       )}
 
-      {data.demo && (
-        <div className="text-muted-foreground mt-4 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-[11.5px] leading-relaxed">
-          <span className="font-semibold text-amber-600 dark:text-amber-400">Demo data.</span> These
-          posts are generated locally and are read-only. Sign in to manage real posts.
-        </div>
-      )}
     </div>
   );
 }

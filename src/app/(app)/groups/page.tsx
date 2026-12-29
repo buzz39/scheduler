@@ -14,9 +14,7 @@ export default async function GroupsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Brands"
-        title="Account groups"
-        description="Keep each brand's LinkedIn, Facebook, Instagram and YouTube accounts together, and publish to them in one go."
+        title="Groups"
       />
       <GroupManager groups={groups} targets={overview.targets} demo={overview.demo} />
     </div>

@@ -18,14 +18,14 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-2xl border border-dashed border-border bg-card/40 px-6 text-center",
+        "border-border relative rounded-md border px-6 text-center",
         compact ? "py-8" : "py-14",
         className,
       )}
     >
       <div className="pointer-events-none absolute inset-0 dot-bg opacity-[0.35]" />
       <div className="relative mx-auto flex max-w-md flex-col items-center">
-        <div className="brand-gradient-soft mb-4 grid size-12 place-items-center rounded-2xl border border-primary/15 text-primary shadow-sm">
+        <div className="text-muted-foreground mb-3 grid size-10 place-items-center">
           <Icon className="size-5" />
         </div>
         <h3 className="font-display text-[15px] font-semibold">{title}</h3>

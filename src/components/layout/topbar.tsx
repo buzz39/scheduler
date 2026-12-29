@@ -1,21 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   ChevronDown,
   CircleHelp,
   ExternalLink,
   LogOut,
-  Plus,
-  Search,
   Settings,
   UserRoundCog,
 } from "lucide-react";
 import { MobileSidebar } from "@/components/layout/sidebar";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { PAGE_TITLES } from "@/components/layout/nav-config";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,14 +33,9 @@ type Props = {
 };
 
 export function Topbar({ profile, email, demo, workspace, workspaces }: Props) {
-  const pathname = usePathname();
-  const base = `/${pathname.split("/")[1] ?? ""}`;
-  const meta = PAGE_TITLES[pathname] ?? PAGE_TITLES[base] ?? { title: "LINKFLOW", subtitle: "" };
-  const isComposer = pathname.startsWith("/composer");
-
   return (
-    <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="bg-background sticky top-0 z-30">
+      <div className="flex h-12 items-center gap-2 px-3 sm:px-4">
         <MobileSidebar
           profile={profile}
           email={email}
@@ -54,46 +44,9 @@ export function Topbar({ profile, email, demo, workspace, workspaces }: Props) {
           workspaces={workspaces}
         />
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="font-display truncate text-[15px] font-semibold tracking-tight">
-              {meta.title}
-            </h1>
-            {demo && (
-              <span className="hidden rounded-full border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 sm:inline dark:text-amber-400">
-                Demo
-              </span>
-            )}
-          </div>
-          <p className="text-muted-foreground hidden truncate text-[11.5px] sm:block">
-            {meta.subtitle}
-          </p>
-        </div>
-
-        <Link
-          href="/posts"
-          className="text-muted-foreground hover:bg-muted hover:text-foreground hidden items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-[12px] transition-colors md:flex"
-        >
-          <Search className="size-3.5" />
-          <span className="w-28 lg:w-40">Search posts…</span>
-          <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-[9px] font-medium">
-            /
-          </kbd>
-        </Link>
+        <div className="flex-1" />
 
         <ThemeToggle />
-
-        <Button
-          asChild
-          variant="gradient"
-          size="sm"
-          className={isComposer ? "hidden sm:inline-flex" : ""}
-        >
-          <Link href="/composer">
-            <Plus className="size-3.5" />
-            <span className="hidden sm:inline">New post</span>
-          </Link>
-        </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -104,7 +57,7 @@ export function Topbar({ profile, email, demo, workspace, workspaces }: Props) {
             >
               <Avatar className="size-8">
                 {profile.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
-                <AvatarFallback className="brand-gradient text-[10px] font-bold text-white">
+                <AvatarFallback className="bg-accent text-[10px] font-semibold">
                   {initials(profile.full_name)}
                 </AvatarFallback>
               </Avatar>

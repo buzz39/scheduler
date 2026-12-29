@@ -4,7 +4,7 @@ export function BrandMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "brand-gradient relative grid size-9 shrink-0 place-items-center rounded-[11px] text-white shadow-[0_6px_18px_-6px_rgba(99,91,253,0.8)]",
+        "brand-gradient relative grid size-9 shrink-0 place-items-center rounded-[11px] text-white",
         className,
       )}
       aria-hidden="true"

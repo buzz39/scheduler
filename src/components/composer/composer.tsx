@@ -6,24 +6,20 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   CalendarClock,
-  Eye,
-  Hash,
   ImagePlus,
   Info,
   Loader2,
+  MessageSquarePlus,
   Save,
   Send,
-  Sparkles,
   Trash2,
   TriangleAlert,
-  UploadCloud,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { TargetSelect } from "@/components/shared/target-select";
 import { TargetChecklist } from "@/components/shared/target-checklist";
 import type { AccountGroup } from "@/lib/data/groups";
@@ -53,8 +49,6 @@ import {
 } from "@/lib/media";
 import type { PostStatus, PublishTargetOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const HASHTAG_SUGGESTIONS = ["#LinkedIn", "#Growth", "#SaaS", "#ContentStrategy", "#Founders"];
 
 export type ComposerInitial = {
   id: string | null;
@@ -143,6 +137,7 @@ export function Composer({
   const [mediaUrl, setMediaUrl] = useState<string | null>(initial.mediaUrl);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showComment, setShowComment] = useState(Boolean(initial.firstComment));
 
   const selected = useMemo(
     () => targets.find((item) => item.value === target) ?? null,
@@ -164,7 +159,6 @@ export function Composer({
   const sendTo = chosen.filter((value) => !problems[value]);
   const characters = countCharacters(content);
   const overLimit = characters > MAX_POST_LENGTH;
-  const usedPercent = Math.min(100, (characters / MAX_POST_LENGTH) * 100);
   const editable = !initial.status || ["draft", "scheduled", "failed", "cancelled"].includes(initial.status);
 
   useEffect(() => {
@@ -222,14 +216,6 @@ export function Composer({
     setMediaMimeType(null);
     setMediaUrl(null);
     setAltText("");
-  }
-
-  function appendHashtag(tag: string) {
-    setContent((value) => {
-      const trimmed = value.replace(/\s+$/, "");
-      if (trimmed.includes(tag)) return value;
-      return `${trimmed}${trimmed ? " " : ""}${tag}`;
-    });
   }
 
   function submit(mode: "draft" | "schedule" | "now") {
@@ -334,7 +320,7 @@ export function Composer({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-4">
         {initial.duplicateOf && (
           <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/[0.06] px-3.5 py-2.5 text-[12px] text-primary">
@@ -360,54 +346,23 @@ export function Composer({
         ) : null}
 
         <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label htmlFor="post-content" className="text-[12.5px]">
-              Post content
-            </Label>
-            <span
-              className={cn(
-                "text-[11px] font-medium tabular-nums",
-                overLimit ? "text-destructive" : characters > MAX_POST_LENGTH * 0.9 ? "text-amber-500" : "text-muted-foreground",
-              )}
-            >
-              {characters.toLocaleString()} / {MAX_POST_LENGTH.toLocaleString()}
-            </span>
-          </div>
+          <Label htmlFor="post-content" className="sr-only">
+            Post content
+          </Label>
 
           <Textarea
             id="post-content"
             value={content}
             onChange={(event) => setContent(event.target.value)}
-            placeholder="Share a specific lesson, a surprising result, or a question your audience is already asking…"
-            className="mt-2 min-h-[248px] resize-y border-0 bg-transparent px-0 text-[14px] leading-relaxed shadow-none focus-visible:ring-0"
+            placeholder="What do you want to say?"
+            className="min-h-[140px] resize-y border-0 bg-transparent px-0 text-[16px] leading-relaxed shadow-none focus-visible:ring-0"
             aria-invalid={overLimit}
           />
-
-          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                "h-full rounded-full transition-all duration-300",
-                overLimit ? "bg-destructive" : characters > MAX_POST_LENGTH * 0.9 ? "bg-amber-500" : "brand-gradient",
-              )}
-              style={{ width: `${usedPercent}%` }}
-            />
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-muted-foreground inline-flex items-center gap-1 text-[10.5px] font-medium">
-              <Hash className="size-3" /> Add:
-            </span>
-            {HASHTAG_SUGGESTIONS.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => appendHashtag(tag)}
-                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary"
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
+          {characters > MAX_POST_LENGTH * 0.8 && (
+            <p className={cn("text-right text-[12px] tabular-nums", overLimit ? "text-destructive" : "text-muted-foreground")}>
+              {characters.toLocaleString()} / {MAX_POST_LENGTH.toLocaleString()}
+            </p>
+          )}
 
           <div className="mt-4 border-t border-border/70 pt-4">
             {mediaUrl ? (
@@ -432,7 +387,7 @@ export function Composer({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-6 text-[12px] font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary disabled:opacity-60"
+                className="text-muted-foreground hover:bg-accent -ml-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] disabled:opacity-60"
               >
                 {uploading ? (
                   <>
@@ -440,8 +395,7 @@ export function Composer({
                   </>
                 ) : (
                   <>
-                    <ImagePlus className="size-4" /> Add an image or Reel video
-                    <span className="text-muted-foreground/70">· image up to 8 MB, MP4/MOV up to 200 MB</span>
+                    <ImagePlus className="size-4" /> Add image or video
                   </>
                 )}
               </button>
@@ -480,6 +434,7 @@ export function Composer({
             )}
           </div>
 
+          {showComment ? (
           <div
             className={cn(
               "mt-4 border-t border-border/70 pt-4",
@@ -514,20 +469,25 @@ export function Composer({
               value={firstComment}
               onChange={(event) => setFirstComment(event.target.value)}
               maxLength={MAX_FIRST_COMMENT_LENGTH}
-              placeholder="Post a comment right after this goes live — extra links, hashtags or context. Works on LinkedIn and Facebook."
+              placeholder="Posted as a comment right after. Not on Instagram or YouTube."
               className="mt-2 min-h-[64px] resize-y text-[12.5px]"
             />
-            <p className="text-muted-foreground mt-1.5 text-[10.5px]">
-              LINKFLOW posts this as the first comment after the post is published. If it fails,
-              the post itself stays live.
-            </p>
           </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowComment(true)}
+              className="text-muted-foreground hover:bg-accent mt-1 -ml-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px]"
+            >
+              <MessageSquarePlus className="size-4" /> Add first comment
+            </button>
+          )}
         </div>
 
         <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Publishing as</Label>
+              <Label>Post to</Label>
               {initial.id ? (
                 <TargetSelect targets={targets} value={target} onChange={(value) => setChosen([value])} />
               ) : (
@@ -575,9 +535,7 @@ export function Composer({
                   className="pl-9"
                 />
               </div>
-              <p className="text-muted-foreground text-[10.5px]">
-                Times are in {timezone}. Stored in UTC so daylight-saving changes are handled.
-              </p>
+              <p className="text-muted-foreground text-[12px]">{timezone}</p>
             </div>
           </div>
 
@@ -619,23 +577,7 @@ export function Composer({
         </div>
       </div>
 
-      <aside className="space-y-3 xl:sticky xl:top-20 xl:self-start">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase">
-            <Eye className="size-3.5" /> Live preview
-          </span>
-          <Badge variant="outline" className="text-[9.5px]">
-            {selected?.platform === "youtube"
-              ? "YouTube Short"
-              : selected?.platform === "instagram"
-              ? "Instagram Reel"
-              : selected?.platform === "facebook"
-              ? "Facebook Page"
-              : selected?.targetType === "organization"
-                ? "Company page"
-                : "Personal profile"}
-          </Badge>
-        </div>
+      <aside className="space-y-3 lg:sticky lg:top-16 lg:self-start">
         {hasVideo || (selected && selected.platform !== "linkedin") ? (
           <FacebookPostPreview
             content={content}
@@ -654,26 +596,6 @@ export function Composer({
             imageUrl={mediaUrl}
             targetType={selected?.targetType ?? "member"}
           />
-        )}
-        <div className="text-muted-foreground rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-[10.5px] leading-relaxed">
-          <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
-            <Sparkles className="size-3" /> Publishing checklist
-          </span>
-          <ul className="mt-1.5 space-y-1">
-            <li className={content.trim().length > 0 ? "text-emerald-600 dark:text-emerald-400" : ""}>
-              • Post content written
-            </li>
-            <li className={target ? "text-emerald-600 dark:text-emerald-400" : ""}>• Target selected</li>
-            <li className={targets.some((item) => item.canPublish) ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
-              • Permissions verified
-            </li>
-          </ul>
-        </div>
-        {demo && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2.5 text-[11px] text-amber-700 dark:text-amber-300">
-            <UploadCloud className="mt-0.5 size-3.5 shrink-0" />
-            Demo mode is read-only. Sign in to save posts and upload images.
-          </div>
         )}
       </aside>
     </div>
