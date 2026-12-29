@@ -100,6 +100,8 @@ Resources:
         Sweep:
           Type: ScheduleV2
           Properties:
+            # Without a name SAM uses "PublisherSweep", which two environments would share.
+            Name: !Sub 'linkflow-${EnvironmentName}-sweep'
             ScheduleExpression: rate(6 hours)
 
 Outputs:

@@ -41,6 +41,7 @@ describe("publisher safety", () => {
 
   it("keeps a periodic sweep and never echoes secrets", () => {
     expect(template).toContain("ScheduleExpression: rate(6 hours)");
+    expect(template).toContain("Name: !Sub 'linkflow-${EnvironmentName}-sweep'");
     for (const name of ["TokenEncryptionKey", "CronSecret", "LinkedInClientSecret", "FacebookAppSecret"]) {
       expect(template).toMatch(new RegExp(`${name}:\\n    Type: String\\n    NoEcho: true`));
     }
