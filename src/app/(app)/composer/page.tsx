@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
 import { Composer, type ComposerInitial } from "@/components/composer/composer";
 import { getAccountsOverview } from "@/lib/data/accounts";
+import { getGroups } from "@/lib/data/groups";
 import { getPostById } from "@/lib/data/posts";
 import { requireSession } from "@/lib/session";
 import { encodeTarget } from "@/lib/validation";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function ComposerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ post?: string; duplicate?: string; target?: string }>;
+  searchParams: Promise<{ post?: string; duplicate?: string; target?: string; group?: string }>;
 }) {
   const [session, overview, params] = await Promise.all([
     requireSession(),
@@ -29,6 +30,8 @@ export default async function ComposerPage({
     params.target && overview.targets.some((target) => target.value === params.target)
       ? params.target
       : "";
+
+  const groups = await getGroups(overview.targets);
 
   let mediaUrl: string | null = null;
   if (source?.media && !session.demo) {
@@ -70,6 +73,8 @@ export default async function ComposerPage({
       />
       <Composer
         targets={overview.targets}
+        groups={groups}
+        initialGroup={params.group ?? null}
         timezone={session.profile.timezone}
         demo={session.demo}
         initial={initial}

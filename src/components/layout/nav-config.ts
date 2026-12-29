@@ -8,6 +8,7 @@ import {
   PenSquare,
   Settings,
   Share2,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -36,6 +37,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/queue", label: "Queue", icon: ListOrdered },
   { href: "/posts", label: "All posts", icon: FileText },
   { href: "/accounts", label: "Accounts", icon: Share2 },
+  { href: "/groups", label: "Groups", icon: Users },
 ];
 
 export const SETTINGS_ITEM: NavItem = {
@@ -54,5 +56,6 @@ export const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = 
   "/queue": { title: "Queue", subtitle: "Your automatic publishing rhythm" },
   "/posts": { title: "All posts", subtitle: "Drafts, scheduled and published" },
   "/accounts": { title: "Accounts", subtitle: "LinkedIn and Facebook connections" },
+  "/groups": { title: "Groups", subtitle: "Publish to a brand's accounts at once" },
   "/settings": { title: "Settings", subtitle: "Workspace preferences" },
 };

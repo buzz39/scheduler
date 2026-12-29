@@ -17,6 +17,7 @@ import {
   Trash2,
   TriangleAlert,
   UploadCloud,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,9 +25,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { TargetSelect } from "@/components/shared/target-select";
+import { TargetChecklist } from "@/components/shared/target-checklist";
+import type { AccountGroup } from "@/lib/data/groups";
 import { LinkedInPostPreview } from "@/components/shared/linkedin-preview";
 import { FacebookPostPreview } from "@/components/shared/facebook-preview";
-import { savePost } from "@/lib/actions/posts";
+import { savePost, savePostToTargets } from "@/lib/actions/posts";
 import { uploadMedia } from "@/lib/upload";
 import {
   addDaysToDateKey,
@@ -101,11 +104,15 @@ function readVideoInfo(file: File) {
 
 export function Composer({
   targets,
+  groups,
+  initialGroup,
   timezone,
   demo,
   initial,
 }: {
   targets: PublishTargetOption[];
+  groups: AccountGroup[];
+  initialGroup: string | null;
   timezone: string;
   demo: boolean;
   initial: ComposerInitial;
@@ -117,7 +124,14 @@ export function Composer({
   const firstTarget = targets.find((target) => target.canPublish)?.value ?? "";
   const [content, setContent] = useState(initial.content);
   const [firstComment, setFirstComment] = useState(initial.firstComment ?? "");
-  const [target, setTarget] = useState(initial.target || firstTarget);
+  // Editing changes one post; a new post can go to several accounts.
+  const [chosen, setChosen] = useState<string[]>(() => {
+    const group = groups.find((item) => item.id === initialGroup);
+    if (group) return group.targets;
+    const first = initial.target || firstTarget;
+    return first ? [first] : [];
+  });
+  const target = chosen[0] ?? "";
   const [when, setWhen] = useState(() =>
     initial.scheduledFor
       ? formatInZone(new Date(initial.scheduledFor), timezone, "yyyy-MM-dd'T'HH:mm")
@@ -135,6 +149,19 @@ export function Composer({
     [targets, target],
   );
   const hasVideo = isVideoMime(mediaMimeType);
+  const problems: Record<string, string> = {};
+  for (const item of targets) {
+    const problem = !item.canPublish
+      ? (item.disabledReason ?? "It can't publish yet.")
+      : platformProblem(item.platform, {
+          content,
+          mediaMimeType: mediaUrl ? mediaMimeType : null,
+          // Left off for these when several accounts are chosen.
+          firstComment: chosen.length > 1 && isVideoOnlyPlatform(item.platform) ? null : firstComment,
+        });
+    if (problem) problems[item.value] = problem;
+  }
+  const sendTo = chosen.filter((value) => !problems[value]);
   const characters = countCharacters(content);
   const overLimit = characters > MAX_POST_LENGTH;
   const usedPercent = Math.min(100, (characters / MAX_POST_LENGTH) * 100);
@@ -216,20 +243,11 @@ export function Composer({
       return;
     }
     if (!target) {
-      setError("Choose a LinkedIn profile/page or a Facebook Page first.");
+      setError("Choose at least one account.");
       return;
     }
-    if (!selected?.canPublish) {
-      setError(selected?.disabledReason ?? "That publishing target can't publish yet.");
-      return;
-    }
-    const problem = platformProblem(selected.platform, {
-      content,
-      mediaMimeType: mediaUrl ? mediaMimeType : null,
-      firstComment,
-    });
-    if (problem) {
-      setError(problem);
+    if (sendTo.length === 0) {
+      setError(problems[target] ?? "None of the chosen accounts can take this post.");
       return;
     }
 
@@ -248,18 +266,36 @@ export function Composer({
     }
 
     startTransition(async () => {
-      const result = await savePost({
-        id: initial.id ?? undefined,
+      const post = {
         content: content.trim(),
         firstComment: firstComment.trim() || null,
-        target,
         scheduledFor,
         mode,
         mediaPath,
         mediaMimeType,
         mediaAlt: altText.trim() || null,
         timezone,
-      });
+      };
+      if (chosen.length > 1) {
+        const many = await savePostToTargets(post, sendTo);
+        if (!many.ok) {
+          setError(many.error);
+          toast.error(many.error);
+          return;
+        }
+        const { created, failed } = many.data;
+        const skipped = chosen.length - sendTo.length;
+        toast.success(`${mode === "draft" ? "Saved" : mode === "now" ? "Publishing to" : "Scheduled for"} ${created} account${created === 1 ? "" : "s"}`);
+        if (skipped) toast.warning(`${skipped} left out`);
+        for (const item of failed) {
+          const label = targets.find((option) => option.value === item.target)?.label;
+          toast.error(`${label}: ${item.error}`, { duration: 15_000 });
+        }
+        router.push(mode === "schedule" ? "/queue" : "/posts");
+        router.refresh();
+        return;
+      }
+      const result = await savePost({ ...post, id: initial.id ?? undefined, target });
 
       if (!result.ok) {
         setError(result.error);
@@ -448,7 +484,12 @@ export function Composer({
             className={cn(
               "mt-4 border-t border-border/70 pt-4",
               // Instagram and YouTube have no first comment; keep it visible if text must be removed.
-              isVideoOnlyPlatform(selected?.platform ?? "") && !firstComment && "hidden",
+              !firstComment &&
+                chosen.length > 0 &&
+                targets
+                  .filter((item) => chosen.includes(item.value))
+                  .every((item) => isVideoOnlyPlatform(item.platform)) &&
+                "hidden",
             )}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -487,9 +528,38 @@ export function Composer({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Publishing as</Label>
-              <TargetSelect targets={targets} value={target} onChange={setTarget} />
-              {selected && !selected.canPublish && selected.disabledReason && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400">{selected.disabledReason}</p>
+              {initial.id ? (
+                <TargetSelect targets={targets} value={target} onChange={(value) => setChosen([value])} />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {groups.map((group) => (
+                      <Button
+                        key={group.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setChosen(group.targets)}
+                      >
+                        <Users className="size-3.5" /> {group.name}
+                      </Button>
+                    ))}
+                    {chosen.length > 0 && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setChosen([])}>
+                        Clear
+                      </Button>
+                    )}
+                    <Link href="/groups" className="text-muted-foreground text-[11px] underline">
+                      Manage groups
+                    </Link>
+                  </div>
+                  <TargetChecklist
+                    targets={targets}
+                    selected={chosen}
+                    onChange={setChosen}
+                    problems={problems}
+                  />
+                </>
               )}
             </div>
 
@@ -534,7 +604,7 @@ export function Composer({
                 onClick={() => submit("now")}
                 disabled={pending || uploading || !targets.length}
               >
-                <Send className="size-4" /> Publish now
+                <Send className="size-4" /> Publish now{sendTo.length > 1 ? ` to ${sendTo.length}` : ""}
               </Button>
             )}
             <Button
@@ -543,7 +613,7 @@ export function Composer({
               disabled={pending || uploading || !targets.length}
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : <CalendarClock className="size-4" />}
-              {initial.id ? "Update schedule" : "Schedule post"}
+              {initial.id ? "Update schedule" : sendTo.length > 1 ? `Schedule ${sendTo.length} posts` : "Schedule post"}
             </Button>
           </div>
         </div>

@@ -8,6 +8,8 @@ export const targetValueSchema = z
   .string()
   .regex(/^[0-9a-f-]{36}(\|[0-9a-f-]{36})?$/i, "Choose a publishing target");
 
+export const groupTargetsSchema = z.array(targetValueSchema).min(1).max(30);
+
 export function encodeTarget(accountId: string, pageId?: string | null) {
   return pageId ? `${accountId}|${pageId}` : accountId;
 }

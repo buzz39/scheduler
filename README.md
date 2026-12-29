@@ -43,6 +43,8 @@ sign-in, data API), media in S3, and a Lambda publisher woken by EventBridge Sch
 - **Schedule Instagram Reels** from the composer, through the same Facebook connection. Needs an
   Instagram Business or Creator account linked to a Page, and `INSTAGRAM_ENABLED=true`.
 - **Post video to LinkedIn** (MP4, profile or company page) from the composer.
+- **Group accounts by brand** and publish or schedule one post to all of them; each account gets
+  its own status and retry.
 - **Schedule YouTube Shorts** from the composer, after connecting your channel.
 - **Write a week or a month in one sitting.** The planner takes either seven or thirty posts, one
   per day, with a shared default time (10:00 AM by default) and per-day overrides.

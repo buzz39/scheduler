@@ -11,6 +11,7 @@ import { resolveTarget } from "@/lib/data/accounts";
 import {
   MAX_POST_LENGTH,
   decodeTarget,
+  groupTargetsSchema,
   savePostSchema,
   scheduleWeekSchema,
   type SavePostInput,
@@ -23,9 +24,18 @@ const DEMO_ERROR =
 
 const EDITABLE_STATUSES: PostStatus[] = ["draft", "scheduled", "failed", "cancelled"];
 
-/** Only called for a path read from a row the caller could reach. */
+/**
+ * Only called for a path read from a row the caller could reach, after that row
+ * is gone. Posts published to a group share one upload, so it stays while any
+ * post still uses it.
+ */
 async function removeStorageObject(path: string | null | undefined) {
   if (!path) return;
+  const { count, error } = await createAdminClient()
+    .from("post_media")
+    .select("id", { count: "exact", head: true })
+    .eq("storage_path", path);
+  if (error || count) return;
   await removeObjects([path]);
 }
 
@@ -181,8 +191,8 @@ export async function savePost(
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path && oldMedia.storage_path !== data.mediaPath) {
-        await removeStorageObject(oldMedia.storage_path);
         await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
+        await removeStorageObject(oldMedia.storage_path);
       }
       const { error: mediaError } = await backend.from("post_media").upsert(
         {
@@ -206,8 +216,8 @@ export async function savePost(
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path) {
-        await removeStorageObject(oldMedia.storage_path);
         await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
+        await removeStorageObject(oldMedia.storage_path);
       }
     }
 
@@ -267,6 +277,40 @@ export async function savePost(
           ? "Post scheduled"
           : "Draft saved",
   };
+}
+
+/**
+ * One post per target, so each account has its own status, retry and link. A
+ * target that cannot take the post is reported without holding back the rest.
+ */
+export async function savePostToTargets(
+  input: Omit<SavePostInput, "id" | "target">,
+  targets: string[],
+): Promise<ActionResult<{ created: number; failed: { target: string; error: string }[] }>> {
+  const session = await requireSession();
+  if (session.demo) return { ok: false, error: DEMO_ERROR };
+  const list = groupTargetsSchema.safeParse(targets);
+  if (!list.success) return { ok: false, error: "Choose up to 30 accounts." };
+
+  const failed: { target: string; error: string }[] = [];
+  let created = 0;
+  for (const target of new Set(list.data)) {
+    const { accountId, pageId } = decodeTarget(target);
+    const resolved = await resolveTarget(session.workspace.id, accountId, pageId);
+    const result = await savePost({
+      ...input,
+      id: undefined,
+      target,
+      // Instagram and YouTube have no first comment; the others still get it.
+      firstComment:
+        resolved.ok && isVideoOnlyPlatform(resolved.provider) ? null : input.firstComment,
+    });
+    if (result.ok) created++;
+    else failed.push({ target, error: result.error });
+  }
+
+  if (!created) return { ok: false, error: failed[0]?.error ?? "Choose at least one account." };
+  return { ok: true, data: { created, failed } };
 }
 
 export async function scheduleWeek(

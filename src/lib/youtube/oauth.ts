@@ -24,7 +24,8 @@ export function buildYouTubeAuthorizationUrl(state: string, redirectUri: string)
     scope: YOUTUBE_SCOPES.join(" "),
     // Both are needed for Google to return a refresh token on every connect.
     access_type: "offline",
-    prompt: "consent",
+    // The chooser lets a second channel be connected.
+    prompt: "consent select_account",
     state,
   })}`;
 }

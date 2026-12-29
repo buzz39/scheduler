@@ -67,7 +67,29 @@ do $$ declare p public.posts; begin
   assert public.mark_post_published(p.id, 'fb1'), 'published';
   assert public.next_due_at() is null, 'nothing waiting';
 end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"alice","email":"alice@x.io","role":"authenticated","email_verified":true}', false);
+insert into public.account_groups (id, workspace_id, name)
+  values ('00000000-0000-0000-0000-000000000002', :'alice_ws', 'Roovoo');
+insert into public.account_group_members (group_id, workspace_id, social_account_id)
+  values ('00000000-0000-0000-0000-000000000002', :'alice_ws', '00000000-0000-0000-0000-000000000001');
+do $$ begin
+  insert into public.account_group_members (group_id, workspace_id, social_account_id)
+    select '00000000-0000-0000-0000-000000000002', g.workspace_id, gen_random_uuid() from public.account_groups g;
+  raise exception 'a foreign account joined a group';
+exception when insufficient_privilege then null;
+end $$;
+select set_config('request.jwt.claims', '{"sub":"mallory","email":"m@x.io","role":"authenticated","email_verified":true}', false);
+do $$ begin
+  assert (select count(*) from public.account_groups) = 0, 'groups are isolated';
+  assert (select count(*) from public.account_group_members) = 0, 'members are isolated';
+end $$;
+reset role;
+set role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 delete from public.social_accounts;
+do $$ begin assert (select count(*) from public.account_group_members) = 0, 'members cascade'; end $$;
 do $$ begin assert (select count(*) from public.social_tokens) = 0, 'tokens cascade'; end $$;
 reset role;
 select 'RLS and engine checks passed' as result;
