@@ -154,7 +154,7 @@ export function Composer({
       return;
     }
     if (file.size > (video ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) {
-      setError(video ? "Videos must be smaller than 50 MB." : "Images must be smaller than 8 MB.");
+      setError(video ? "Videos must be smaller than 200 MB." : "Images must be smaller than 8 MB.");
       return;
     }
     if (video) {
@@ -405,7 +405,7 @@ export function Composer({
                 ) : (
                   <>
                     <ImagePlus className="size-4" /> Add an image or Reel video
-                    <span className="text-muted-foreground/70">· image up to 8 MB, MP4/MOV up to 50 MB</span>
+                    <span className="text-muted-foreground/70">· image up to 8 MB, MP4/MOV up to 200 MB</span>
                   </>
                 )}
               </button>

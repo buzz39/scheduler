@@ -37,7 +37,7 @@ sign-in, data API), media in S3, and a Lambda publisher woken by EventBridge Sch
 - **Connect Facebook Pages** through Facebook Login. Meta's Graph API only allows automated posting
   to Pages (never personal profiles), so LINKFLOW imports the Pages your role can publish to and
   publishes with `pages_manage_posts`.
-- **Schedule Facebook Reels.** Attach an MP4 or MOV (vertical 9:16, 3–90 seconds, up to 50 MB) in
+- **Schedule Facebook Reels.** Attach an MP4 or MOV (vertical 9:16, 3–90 seconds, up to 200 MB) in
   the composer and target a Facebook Page; the post text becomes the caption. The weekly/monthly
   planner and LinkedIn take images only.
 - **Schedule Instagram Reels** from the composer, through the same Facebook connection. Needs an

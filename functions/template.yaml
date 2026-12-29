@@ -72,7 +72,7 @@ Resources:
       Handler: index.handler
       Runtime: nodejs24.x
       Architectures: [arm64]
-      MemorySize: 512
+      MemorySize: 1536
       Timeout: 300
       Environment:
         Variables:

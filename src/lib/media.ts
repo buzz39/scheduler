@@ -6,7 +6,7 @@ export const VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime"];
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 /** Keep in step with the post-media upload limit. */
-export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
 export function isVideoMime(mime: string | null | undefined) {
   return Boolean(mime && VIDEO_MIME_TYPES.includes(mime));
