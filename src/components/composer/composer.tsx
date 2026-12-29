@@ -42,11 +42,16 @@ import {
   countCharacters,
 } from "@/lib/validation";
 import { randomUUID } from "@/lib/uuid";
+import {
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  extForMime,
+  isAllowedMime,
+  isVideoMime,
+  reelProblem,
+} from "@/lib/media";
 import type { PostStatus, PublishTargetOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 const HASHTAG_SUGGESTIONS = ["#LinkedIn", "#Growth", "#SaaS", "#ContentStrategy", "#Founders"];
 
@@ -73,6 +78,27 @@ function defaultScheduleValue(timezone: string, time: string) {
       ? today
       : addDaysToDateKey(today, 1);
   return `${dateKey}T${normalized}`;
+}
+
+/** Read a clip's length and size. Null when this browser cannot decode it. */
+function readVideoInfo(file: File) {
+  return new Promise<{ duration: number; width: number; height: number } | null>((resolve) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    const done = (info: { duration: number; width: number; height: number } | null) => {
+      URL.revokeObjectURL(url);
+      resolve(info);
+    };
+    video.preload = "metadata";
+    video.onloadedmetadata = () =>
+      done(
+        video.videoWidth
+          ? { duration: video.duration, width: video.videoWidth, height: video.videoHeight }
+          : null,
+      );
+    video.onerror = () => done(null);
+    video.src = url;
+  });
 }
 
 export function Composer({
@@ -112,6 +138,7 @@ export function Composer({
     () => targets.find((item) => item.value === target) ?? null,
     [targets, target],
   );
+  const hasVideo = isVideoMime(mediaMimeType);
   const characters = countCharacters(content);
   const overLimit = characters > MAX_POST_LENGTH;
   const usedPercent = Math.min(100, (characters / MAX_POST_LENGTH) * 100);
@@ -125,24 +152,33 @@ export function Composer({
 
   async function handleFile(file: File) {
     setError(null);
-    if (!ALLOWED_TYPES.includes(file.type as (typeof ALLOWED_TYPES)[number])) {
-      setError("Images must be JPEG, PNG or WebP.");
+    const video = isVideoMime(file.type);
+    if (!isAllowedMime(file.type)) {
+      setError("Attach a JPEG, PNG or WebP image, or an MP4 or MOV video.");
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setError("Images must be smaller than 8 MB.");
+    if (file.size > (video ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) {
+      setError(video ? "Videos must be smaller than 50 MB." : "Images must be smaller than 8 MB.");
       return;
+    }
+    if (video) {
+      const info = await readVideoInfo(file);
+      const problem = info ? reelProblem(info) : null;
+      if (problem) {
+        setError(problem);
+        if (fileRef.current) fileRef.current.value = "";
+        return;
+      }
     }
     if (demo) {
-      setError("Demo mode cannot upload files. Connect Supabase to attach images.");
+      setError("Demo mode cannot upload files. Connect Supabase to attach media.");
       return;
     }
 
     setUploading(true);
     try {
       const supabase = createClient();
-      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-      const path = `${userId}/${randomUUID()}.${extension}`;
+      const path = `${userId}/${randomUUID()}.${extForMime(file.type)}`;
       const { error: uploadError } = await supabase.storage
         .from("post-media")
         .upload(path, file, { contentType: file.type, upsert: false });
@@ -152,12 +188,12 @@ export function Composer({
       setMediaPath(path);
       setMediaMimeType(file.type);
       setMediaUrl(data?.signedUrl ?? null);
-      toast.success("Image uploaded");
+      toast.success(video ? "Video uploaded" : "Image uploaded");
     } catch (uploadError) {
       setError(
         uploadError instanceof Error
           ? `Upload failed: ${uploadError.message}`
-          : "Upload failed. Try a smaller image.",
+          : "Upload failed. Try a smaller file.",
       );
     } finally {
       setUploading(false);
@@ -196,6 +232,10 @@ export function Composer({
     }
     if (!selected?.canPublish) {
       setError(selected?.disabledReason ?? "That publishing target can't publish yet.");
+      return;
+    }
+    if (hasVideo && selected.platform !== "facebook") {
+      setError("Video is published as a Facebook Reel. Choose a Facebook Page or remove the video.");
       return;
     }
 
@@ -342,13 +382,17 @@ export function Composer({
           <div className="mt-4 border-t border-border/70 pt-4">
             {mediaUrl ? (
               <div className="relative overflow-hidden rounded-xl border border-border/70">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mediaUrl} alt={altText || "Post attachment"} className="max-h-56 w-full object-cover" />
+                {hasVideo ? (
+                  <video src={mediaUrl} controls playsInline preload="metadata" className="max-h-72 w-full bg-black" />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl} alt={altText || "Post attachment"} className="max-h-56 w-full object-cover" />
+                )}
                 <button
                   type="button"
                   onClick={removeImage}
                   className="absolute top-2 right-2 grid size-7 place-items-center rounded-lg bg-black/60 text-white backdrop-blur transition-colors hover:bg-black/80"
-                  aria-label="Remove image"
+                  aria-label={hasVideo ? "Remove video" : "Remove image"}
                 >
                   <Trash2 className="size-3.5" />
                 </button>
@@ -366,8 +410,8 @@ export function Composer({
                   </>
                 ) : (
                   <>
-                    <ImagePlus className="size-4" /> Add an image
-                    <span className="text-muted-foreground/70">· JPEG, PNG or WebP up to 8 MB</span>
+                    <ImagePlus className="size-4" /> Add an image or Reel video
+                    <span className="text-muted-foreground/70">· image up to 8 MB, MP4/MOV up to 50 MB</span>
                   </>
                 )}
               </button>
@@ -375,14 +419,20 @@ export function Composer({
             <input
               ref={fileRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) void handleFile(file);
               }}
             />
-            {mediaUrl && (
+            {hasVideo && (
+              <p className="text-muted-foreground mt-2 text-[10.5px] leading-relaxed">
+                This publishes as a public Reel on your Facebook Page, with the post content as its
+                caption. Use a vertical 9:16 video, 3–90 seconds.
+              </p>
+            )}
+            {mediaUrl && !hasVideo && (
               <div className="mt-3 space-y-1.5">
                 <Label htmlFor="alt-text" className="text-[11.5px]">
                   Image description (alt text)
@@ -517,6 +567,7 @@ export function Composer({
             authorHeadline={selected?.subtitle ?? "Facebook Page"}
             authorAvatar={selected?.avatarUrl ?? null}
             imageUrl={mediaUrl}
+            isVideo={hasVideo}
           />
         ) : (
           <LinkedInPostPreview
@@ -524,7 +575,7 @@ export function Composer({
             authorName={selected?.label ?? "Your LinkedIn profile"}
             authorHeadline={selected?.subtitle ?? "LinkedIn member"}
             authorAvatar={selected?.avatarUrl ?? null}
-            imageUrl={mediaUrl}
+            imageUrl={hasVideo ? null : mediaUrl}
             targetType={selected?.targetType ?? "member"}
           />
         )}

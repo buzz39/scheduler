@@ -14,6 +14,7 @@ import {
   scheduleWeekSchema,
   type SavePostInput,
 } from "@/lib/validation";
+import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, isVideoMime } from "@/lib/media";
 import type { ActionResult, Post, PostStatus } from "@/lib/types";
 
 const DEMO_ERROR =
@@ -76,12 +77,6 @@ function fieldErrorsFrom(error: z.ZodError) {
   return fieldErrors;
 }
 
-function extForMime(mime: string) {
-  if (mime === "image/png") return "png";
-  if (mime === "image/webp") return "webp";
-  return "jpg";
-}
-
 export async function savePost(
   input: SavePostInput,
 ): Promise<ActionResult<{ id: string; status: PostStatus }>> {
@@ -132,10 +127,13 @@ export async function savePost(
 
   if (data.mediaPath) {
     if (!(await canUseMediaPath(supabase, workspaceId, session.user.id, data.mediaPath))) {
-      return { ok: false, error: "The uploaded image does not belong to your workspace." };
+      return { ok: false, error: "The uploaded file does not belong to your workspace." };
     }
-    if (!data.mediaMimeType || !["image/jpeg", "image/png", "image/webp"].includes(data.mediaMimeType)) {
-      return { ok: false, error: "Images must be JPEG, PNG or WebP." };
+    if (!data.mediaMimeType || !isAllowedMime(data.mediaMimeType)) {
+      return { ok: false, error: "Attach a JPEG, PNG or WebP image, or an MP4 or MOV video." };
+    }
+    if (isVideoMime(data.mediaMimeType) && target.provider !== "facebook") {
+      return { ok: false, error: "Video is published as a Facebook Reel. Choose a Facebook Page." };
     }
   }
 
@@ -338,7 +336,7 @@ export async function scheduleWeek(
             "That image does not belong to your workspace.";
         } else if (
           !mediaMimeType ||
-          !["image/jpeg", "image/png", "image/webp"].includes(mediaMimeType)
+          !IMAGE_MIME_TYPES.includes(mediaMimeType)
         ) {
           fieldErrors[`entries.${entryIndex}.mediaMimeType`] = "Images must be JPEG, PNG or WebP.";
         }
@@ -649,21 +647,12 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
   if (media?.storage_path) {
     const extension = extForMime(media.mime_type);
     const newPath = `${session.user.id}/${crypto.randomUUID()}.${extension}`;
-    const { data: file, error: downloadError } = await supabase.storage
+    const { error: copyError } = await supabase.storage
       .from("post-media")
-      .download(media.storage_path);
-    if (downloadError || !file) {
+      .copy(media.storage_path, newPath);
+    if (copyError) {
       await supabase.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
-      return { ok: false, error: "Could not copy the attached image. Try duplicating without it." };
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const { error: uploadError } = await supabase.storage.from("post-media").upload(newPath, bytes, {
-      contentType: media.mime_type,
-      upsert: false,
-    });
-    if (uploadError) {
-      await supabase.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
-      return { ok: false, error: `Could not copy the attached image: ${uploadError.message}` };
+      return { ok: false, error: `Could not copy the attached media: ${copyError.message}` };
     }
     const { error: mediaInsertError } = await supabase.from("post_media").insert({
       workspace_id: workspaceId,

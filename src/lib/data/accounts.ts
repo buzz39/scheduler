@@ -202,6 +202,7 @@ export async function resolveTarget(
 
     return {
       ok: true as const,
+      provider: account.provider as "linkedin" | "facebook",
       targetType: "organization" as const,
       account,
       page,
@@ -217,6 +218,7 @@ export async function resolveTarget(
     }
     return {
       ok: true as const,
+      provider: account.provider as "linkedin" | "facebook",
       targetType: "member" as const,
       account,
       page: null,
@@ -257,6 +259,7 @@ export async function resolveTarget(
 
   return {
     ok: true as const,
+      provider: account.provider as "linkedin" | "facebook",
     targetType: "organization" as const,
     account,
     page,
