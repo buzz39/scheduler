@@ -80,3 +80,13 @@ INSTAGRAM_ENABLED=true node scripts/setup-aws.mjs --env <preview|production> --a
 
 Reels are scheduled from the composer, with a video and a caption of at most 2,200 characters and
 30 hashtags. The planners, the queue form and first comments do not support Instagram.
+
+## Facebook connects but lists no Pages
+
+If every permission was granted and your Page is selected in Meta's dialog, the Page is probably
+owned by a Meta Business portfolio. Add `business_management` to the Meta app first, then set it in
+the app's request, redeploy and reconnect:
+
+```bash
+aws amplifygen3 var set FACEBOOK_SCOPES "public_profile pages_show_list pages_read_engagement pages_manage_posts business_management" --env <preview|production>
+```
