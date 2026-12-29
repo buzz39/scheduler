@@ -5,7 +5,6 @@ import { CalendarView } from "@/components/calendar/calendar-view";
 import { getCalendarPosts } from "@/lib/data/posts";
 import { signedMediaUrls } from "@/lib/data/hydrate";
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
 import {
   getCalendarWindow,
   parseCalendarDate,
@@ -31,8 +30,7 @@ export default async function CalendarPage({
   let signedMedia: Record<string, string> = {};
   if (!session.demo && posts.some((post) => post.media)) {
     try {
-      const supabase = await createClient();
-      signedMedia = await signedMediaUrls(supabase, posts);
+      signedMedia = await signedMediaUrls(posts);
     } catch {
       signedMedia = {};
     }

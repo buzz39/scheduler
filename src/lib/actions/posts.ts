@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fromZonedTime } from "date-fns-tz";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/backend/server";
 import { requireSession } from "@/lib/session";
-import { isServiceRoleConfigured } from "@/lib/env";
+import { wakePublisher } from "@/lib/publisher";
+import { copyObject, removeObjects } from "@/lib/storage";
 import { resolveTarget } from "@/lib/data/accounts";
 import {
   MAX_POST_LENGTH,
@@ -18,26 +19,14 @@ import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, isVideoMime } from "@/lib/
 import type { ActionResult, Post, PostStatus } from "@/lib/types";
 
 const DEMO_ERROR =
-  "This is a read-only demo workspace. Connect Supabase and sign in to save changes.";
+  "This is a read-only demo workspace. Sign in to save changes.";
 
 const EDITABLE_STATUSES: PostStatus[] = ["draft", "scheduled", "failed", "cancelled"];
 
-async function nudgeScheduler() {
-  if (!isServiceRoleConfigured()) return;
-  try {
-    const admin = createAdminClient();
-    await admin.rpc("trigger_publish_function");
-  } catch {
-    // The pg_cron job will pick the post up on its next minute.
-  }
-}
-
-async function removeStorageObject(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  path: string | null | undefined,
-) {
+/** Only called for a path read from a row the caller could reach. */
+async function removeStorageObject(path: string | null | undefined) {
   if (!path) return;
-  await supabase.storage.from("post-media").remove([path]);
+  await removeObjects([path]);
 }
 
 /**
@@ -46,13 +35,13 @@ async function removeStorageObject(
  * when editing a post the owner created).
  */
 async function canUseMediaPath(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  backend: Awaited<ReturnType<typeof createClient>>,
   workspaceId: string,
   userId: string,
   path: string,
 ) {
   if (path.startsWith(`${userId}/`)) return true;
-  const { data } = await supabase
+  const { data } = await backend
     .from("post_media")
     .select("id")
     .eq("workspace_id", workspaceId)
@@ -96,7 +85,7 @@ export async function savePost(
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
   const now = new Date();
 
@@ -126,7 +115,7 @@ export async function savePost(
   }
 
   if (data.mediaPath) {
-    if (!(await canUseMediaPath(supabase, workspaceId, session.user.id, data.mediaPath))) {
+    if (!(await canUseMediaPath(backend, workspaceId, session.user.id, data.mediaPath))) {
       return { ok: false, error: "The uploaded file does not belong to your workspace." };
     }
     if (!data.mediaMimeType || !isAllowedMime(data.mediaMimeType)) {
@@ -138,7 +127,7 @@ export async function savePost(
   }
 
   if (data.id) {
-    const { data: existing } = await supabase
+    const { data: existing } = await backend
       .from("posts")
       .select("*")
       .eq("id", data.id)
@@ -156,7 +145,7 @@ export async function savePost(
       };
     }
 
-    const { data: updated, error } = await supabase
+    const { data: updated, error } = await backend
       .from("posts")
       .update({
         content: data.content,
@@ -181,17 +170,17 @@ export async function savePost(
     }
 
     if (data.mediaPath) {
-      const { data: oldMedia } = await supabase
+      const { data: oldMedia } = await backend
         .from("post_media")
         .select("storage_path")
         .eq("post_id", data.id)
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path && oldMedia.storage_path !== data.mediaPath) {
-        await removeStorageObject(supabase, oldMedia.storage_path);
-        await supabase.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
+        await removeStorageObject(oldMedia.storage_path);
+        await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
       }
-      const { error: mediaError } = await supabase.from("post_media").upsert(
+      const { error: mediaError } = await backend.from("post_media").upsert(
         {
           workspace_id: workspaceId,
           post_id: data.id,
@@ -206,27 +195,27 @@ export async function savePost(
     } else {
       // The image was removed in the composer (or never existed): clear both
       // the row and the stored object instead of leaving an orphan behind.
-      const { data: oldMedia } = await supabase
+      const { data: oldMedia } = await backend
         .from("post_media")
         .select("storage_path")
         .eq("post_id", data.id)
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path) {
-        await removeStorageObject(supabase, oldMedia.storage_path);
-        await supabase.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
+        await removeStorageObject(oldMedia.storage_path);
+        await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
       }
     }
 
     if (status === "scheduled" && new Date(scheduledFor!).getTime() <= now.getTime() + 60_000) {
-      await nudgeScheduler();
+      await wakePublisher();
     }
     revalidateWorkspace();
     revalidatePath("/composer");
     return { ok: true, data: { id: data.id, status }, message: status === "scheduled" ? "Post scheduled" : "Draft saved" };
   }
 
-  const { data: created, error } = await supabase
+  const { data: created, error } = await backend
     .from("posts")
     .insert({
       workspace_id: workspaceId,
@@ -248,7 +237,7 @@ export async function savePost(
   }
 
   if (data.mediaPath) {
-    const { error: mediaError } = await supabase.from("post_media").insert({
+    const { error: mediaError } = await backend.from("post_media").insert({
       workspace_id: workspaceId,
       post_id: created.id,
       user_id: session.user.id,
@@ -257,14 +246,12 @@ export async function savePost(
       alt_text: data.mediaAlt?.slice(0, 300) || null,
     });
     if (mediaError) {
-      await supabase.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
+      await backend.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
       return { ok: false, error: `Could not attach the image: ${mediaError.message}` };
     }
   }
 
-  if (status === "scheduled" && new Date(scheduledFor!).getTime() <= now.getTime() + 60_000) {
-    await nudgeScheduler();
-  }
+  if (status === "scheduled") await wakePublisher();
   revalidateWorkspace();
   return {
     ok: true,
@@ -297,7 +284,7 @@ export async function scheduleWeek(
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
 
   const entries = data.entries
@@ -331,7 +318,7 @@ export async function scheduleWeek(
       const mediaPath = entry.mediaPath?.trim() || null;
       const mediaMimeType = entry.mediaMimeType?.trim() || null;
       if (mediaPath) {
-        if (!(await canUseMediaPath(supabase, workspaceId, session.user.id, mediaPath))) {
+        if (!(await canUseMediaPath(backend, workspaceId, session.user.id, mediaPath))) {
           fieldErrors[`entries.${entryIndex}.mediaPath`] =
             "That image does not belong to your workspace.";
         } else if (
@@ -362,7 +349,7 @@ export async function scheduleWeek(
   const startDate = data.entries[0]?.dateKey ?? new Date().toISOString().slice(0, 10);
   const endDate = data.entries[data.entries.length - 1]?.dateKey ?? startDate;
 
-  const { data: schedule, error: scheduleError } = await supabase
+  const { data: schedule, error: scheduleError } = await backend
     .from("publishing_schedules")
     .insert({
       workspace_id: workspaceId,
@@ -399,9 +386,9 @@ export async function scheduleWeek(
     queue_position: index + 1,
   }));
 
-  const { error: postError } = await supabase.from("posts").insert(rowsPayload);
+  const { error: postError } = await backend.from("posts").insert(rowsPayload);
   if (postError) {
-    await supabase.from("publishing_schedules").delete().eq("id", schedule.id).eq("workspace_id", workspaceId);
+    await backend.from("publishing_schedules").delete().eq("id", schedule.id).eq("workspace_id", workspaceId);
     return { ok: false, error: `Could not schedule the posts: ${postError.message}` };
   }
 
@@ -421,10 +408,10 @@ export async function scheduleWeek(
   );
 
   if (mediaPayload.length > 0) {
-    const { error: mediaError } = await supabase.from("post_media").insert(mediaPayload);
+    const { error: mediaError } = await backend.from("post_media").insert(mediaPayload);
     if (mediaError) {
-      await supabase.from("posts").delete().in("id", ids).eq("workspace_id", workspaceId);
-      await supabase
+      await backend.from("posts").delete().in("id", ids).eq("workspace_id", workspaceId);
+      await backend
         .from("publishing_schedules")
         .delete()
         .eq("id", schedule.id)
@@ -433,7 +420,7 @@ export async function scheduleWeek(
     }
   }
 
-  if (data.action === "schedule") await nudgeScheduler();
+  if (data.action === "schedule") await wakePublisher();
   revalidateWorkspace();
   return {
     ok: true,
@@ -458,9 +445,9 @@ export async function reschedulePost(
     return { ok: false, error: "Choose a future time for this post." };
   }
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
-  const { data: post } = await supabase
+  const { data: post } = await backend
     .from("posts")
     .select("id, status, user_id")
     .eq("id", postId)
@@ -470,13 +457,6 @@ export async function reschedulePost(
   if (!post) return { ok: false, error: "That post could not be found." };
   if (!EDITABLE_STATUSES.includes(post.status)) {
     return { ok: false, error: "Published or in-flight posts can't be rescheduled." };
-  }
-  if (!isServiceRoleConfigured()) {
-    return {
-      ok: false,
-      error:
-        "Rescheduling needs SUPABASE_SERVICE_ROLE_KEY on the server so the publishing engine can safely reset the post. Add it to the hosting environment and try again.",
-    };
   }
 
   const admin = createAdminClient();
@@ -503,7 +483,7 @@ export async function reschedulePost(
     return { ok: false, error: "This post is being published right now and can't be rescheduled." };
   }
 
-  if (date.getTime() <= Date.now() + 60_000) await nudgeScheduler();
+  await wakePublisher();
   revalidateWorkspace();
   return { ok: true, message: "Post rescheduled" };
 }
@@ -513,9 +493,9 @@ export async function retryPost(postId: string): Promise<ActionResult> {
   if (session.demo) return { ok: false, error: DEMO_ERROR };
   if (!z.string().uuid().safeParse(postId).success) return { ok: false, error: "Invalid post." };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
-  const { data: post } = await supabase
+  const { data: post } = await backend
     .from("posts")
     .select("*")
     .eq("id", postId)
@@ -527,13 +507,6 @@ export async function retryPost(postId: string): Promise<ActionResult> {
   }
   if (!post.social_account_id) {
     return { ok: false, error: "Reconnect the account before retrying this post." };
-  }
-  if (!isServiceRoleConfigured()) {
-    return {
-      ok: false,
-      error:
-        "Retrying needs SUPABASE_SERVICE_ROLE_KEY on the server so the publishing engine can safely reset the post. Add it to the hosting environment and try again.",
-    };
   }
 
   const admin = createAdminClient();
@@ -559,7 +532,7 @@ export async function retryPost(postId: string): Promise<ActionResult> {
   if (!updated || updated.length === 0) {
     return { ok: false, error: "This post changed while you were retrying it. Refresh and try again." };
   }
-  await nudgeScheduler();
+  await wakePublisher();
   revalidateWorkspace();
   return { ok: true, message: "Retry queued — the publisher will pick it up shortly." };
 }
@@ -568,8 +541,8 @@ export async function cancelPost(postId: string): Promise<ActionResult> {
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
 
-  const supabase = await createClient();
-  const { data: updated, error } = await supabase
+  const backend = await createClient();
+  const { data: updated, error } = await backend
     .from("posts")
     .update({ status: "cancelled" })
     .eq("id", postId)
@@ -588,22 +561,22 @@ export async function deletePost(postId: string): Promise<ActionResult> {
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
 
-  const supabase = await createClient();
-  const { data: media } = await supabase
+  const backend = await createClient();
+  const { data: media } = await backend
     .from("post_media")
     .select("storage_path")
     .eq("post_id", postId)
     .eq("workspace_id", session.workspace.id)
     .maybeSingle();
 
-  const { error } = await supabase
+  const { error } = await backend
     .from("posts")
     .delete()
     .eq("id", postId)
     .eq("workspace_id", session.workspace.id);
 
   if (error) return { ok: false, error: `Could not delete: ${error.message}` };
-  if (media?.storage_path) await removeStorageObject(supabase, media.storage_path);
+  if (media?.storage_path) await removeStorageObject(media.storage_path);
   revalidateWorkspace();
   return { ok: true, message: "Post deleted" };
 }
@@ -612,9 +585,9 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
-  const { data: source } = await supabase
+  const { data: source } = await backend
     .from("posts")
     .select("*")
     .eq("id", postId)
@@ -622,13 +595,13 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
     .maybeSingle<Post>();
   if (!source) return { ok: false, error: "That post could not be found." };
 
-  const { data: media } = await supabase
+  const { data: media } = await backend
     .from("post_media")
     .select("storage_path, mime_type, alt_text")
     .eq("post_id", source.id)
     .maybeSingle();
 
-  const { data: created, error } = await supabase
+  const { data: created, error } = await backend
     .from("posts")
     .insert({
       workspace_id: workspaceId,
@@ -647,14 +620,15 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
   if (media?.storage_path) {
     const extension = extForMime(media.mime_type);
     const newPath = `${session.user.id}/${crypto.randomUUID()}.${extension}`;
-    const { error: copyError } = await supabase.storage
-      .from("post-media")
-      .copy(media.storage_path, newPath);
+    const copyError = await copyObject(media.storage_path, newPath).then(
+      () => null,
+      (error: Error) => error,
+    );
     if (copyError) {
-      await supabase.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
+      await backend.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
       return { ok: false, error: `Could not copy the attached media: ${copyError.message}` };
     }
-    const { error: mediaInsertError } = await supabase.from("post_media").insert({
+    const { error: mediaInsertError } = await backend.from("post_media").insert({
       workspace_id: workspaceId,
       post_id: created.id,
       user_id: session.user.id,
@@ -663,8 +637,8 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
       alt_text: media.alt_text,
     });
     if (mediaInsertError) {
-      await supabase.storage.from("post-media").remove([newPath]);
-      await supabase.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
+      await removeObjects([newPath]);
+      await backend.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
       return { ok: false, error: `Could not copy the attached image: ${mediaInsertError.message}` };
     }
   }

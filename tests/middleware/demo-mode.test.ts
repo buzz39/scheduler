@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 import { middleware } from "@/middleware";
 
-const TOUCHED = ["LINKFLOW_DEMO_MODE", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"] as const;
+const TOUCHED = ["LINKFLOW_DEMO_MODE", "AMPLIFY_BACKEND_URL", "AMPLIFY_BACKEND_PUBLISHABLE_KEY"] as const;
 const saved: Record<string, string | undefined> = {};
 
 function request(path: string) {
@@ -22,10 +22,10 @@ afterEach(() => {
 });
 
 describe("demo mode middleware", () => {
-  it("does not bounce protected routes to /login when Supabase is configured", async () => {
+  it("does not bounce protected routes to /login when a backend is configured", async () => {
     process.env.LINKFLOW_DEMO_MODE = "1";
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://demo.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_demo";
+    process.env.AMPLIFY_BACKEND_URL = "https://demo.example.test";
+    process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY = "demo-publishable-key";
 
     for (const path of ["/dashboard", "/calendar", "/composer"]) {
       const response = await middleware(request(path));
@@ -34,19 +34,19 @@ describe("demo mode middleware", () => {
     }
   });
 
-  it("still exposes the demo routes without any Supabase credentials", async () => {
+  it("still exposes the demo routes without a backend", async () => {
     process.env.LINKFLOW_DEMO_MODE = "1";
-    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    delete process.env.AMPLIFY_BACKEND_URL;
+    delete process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY;
 
     const response = await middleware(request("/dashboard"));
     expect(response.status).toBe(200);
   });
 
-  it("redirects to /setup when Supabase is missing outside demo mode", async () => {
+  it("redirects to /setup when the backend is missing outside demo mode", async () => {
     delete process.env.LINKFLOW_DEMO_MODE;
-    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    delete process.env.AMPLIFY_BACKEND_URL;
+    delete process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY;
 
     const response = await middleware(request("/dashboard"));
     expect(response.status).toBe(307);

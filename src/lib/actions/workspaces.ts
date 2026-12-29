@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { isServiceRoleConfigured } from "@/lib/env";
+import { createAdminClient, createClient } from "@/lib/backend/server";
 import { requireSession } from "@/lib/session";
 import type { ActionResult } from "@/lib/types";
 
 const DEMO_ERROR =
-  "This is a read-only demo workspace. Connect Supabase and sign in to manage the workspace.";
+  "This is a read-only demo workspace. Sign in to manage the workspace.";
 
 const roleSchema = z.enum(["editor", "viewer"]);
 
@@ -35,8 +34,8 @@ export async function switchWorkspace(workspaceId: string): Promise<ActionResult
     return { ok: false, error: "You do not have access to that workspace." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const backend = await createClient();
+  const { error } = await backend
     .from("profiles")
     .update({ active_workspace_id: workspaceId })
     .eq("id", session.user.id);
@@ -69,14 +68,14 @@ export async function inviteWorkspaceMember(input: {
     return { ok: false, error: "You are already the owner of this workspace." };
   }
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
 
   // Existing users are added immediately. Looking them up by email needs the
-  // service role because profiles are only visible to people who already share
-  // a workspace. Without it we fall back to a pending invite.
+  // full-access client because profiles are only visible to people who already share
+  // a workspace. Anyone not found gets a pending invite.
   let existingUserId: string | null = null;
-  if (isServiceRoleConfigured()) {
+  {
     const admin = createAdminClient();
     const { data: profile } = await admin
       .from("profiles")
@@ -87,7 +86,7 @@ export async function inviteWorkspaceMember(input: {
   }
 
   if (existingUserId) {
-    const { data: member } = await supabase
+    const { data: member } = await backend
       .from("workspace_members")
       .select("user_id")
       .eq("workspace_id", workspaceId)
@@ -95,7 +94,7 @@ export async function inviteWorkspaceMember(input: {
       .maybeSingle();
     if (member) return { ok: false, error: "That person is already a member of this workspace." };
 
-    const { error } = await supabase.from("workspace_members").insert({
+    const { error } = await backend.from("workspace_members").insert({
       workspace_id: workspaceId,
       user_id: existingUserId,
       role: parsed.data.role,
@@ -106,7 +105,7 @@ export async function inviteWorkspaceMember(input: {
     return { ok: true, message: "Member added. They can switch to this workspace right away." };
   }
 
-  const { error } = await supabase.from("workspace_invites").insert({
+  const { error } = await backend.from("workspace_invites").insert({
     workspace_id: workspaceId,
     email,
     role: parsed.data.role,
@@ -143,8 +142,8 @@ export async function updateWorkspaceMemberRole(input: {
     return { ok: false, error: "The workspace owner's role cannot be changed." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const backend = await createClient();
+  const { error } = await backend
     .from("workspace_members")
     .update({ role: parsed.data.role })
     .eq("workspace_id", session.workspace.id)
@@ -169,8 +168,8 @@ export async function removeWorkspaceMember(userId: string): Promise<ActionResul
     return { ok: false, error: "The workspace owner cannot be removed." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const backend = await createClient();
+  const { error } = await backend
     .from("workspace_members")
     .delete()
     .eq("workspace_id", session.workspace.id)
@@ -192,8 +191,8 @@ export async function cancelWorkspaceInvite(inviteId: string): Promise<ActionRes
   const parsed = z.string().uuid().safeParse(inviteId);
   if (!parsed.success) return { ok: false, error: "Invalid invite." };
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const backend = await createClient();
+  const { error } = await backend
     .from("workspace_invites")
     .delete()
     .eq("id", parsed.data)

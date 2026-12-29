@@ -355,7 +355,7 @@ export function SettingsForm({
             {demo && (
               <p className="flex items-start gap-1.5 text-[10.5px] text-amber-600 dark:text-amber-400">
                 <TriangleAlert className="mt-0.5 size-3 shrink-0" />
-                Demo mode is read-only. Connect Supabase to save settings.
+                Demo mode is read-only. Sign in to save settings.
               </p>
             )}
             <p className="text-muted-foreground text-[10px] leading-relaxed">

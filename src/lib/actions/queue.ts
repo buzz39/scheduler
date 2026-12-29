@@ -2,16 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { requireSession } from "@/lib/session";
 import { resolveTarget } from "@/lib/data/accounts";
+import { wakePublisher } from "@/lib/publisher";
 import { nextQueueSlots } from "@/lib/scheduling/slots";
 import { normalizeTime } from "@/lib/scheduling/timezone";
 import { decodeTarget, postContentSchema } from "@/lib/validation";
 import type { ActionResult, Post, QueueSettings } from "@/lib/types";
 
 const DEMO_ERROR =
-  "This is a read-only demo workspace. Connect Supabase and sign in to save changes.";
+  "This is a read-only demo workspace. Sign in to save changes.";
 
 const addToQueueSchema = z.object({
   content: postContentSchema,
@@ -56,12 +57,12 @@ export async function addToQueue(input: {
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
 
   const [settingsResult, scheduledResult, positionResult] = await Promise.all([
-    supabase.from("queue_settings").select("*").eq("workspace_id", workspaceId).maybeSingle(),
-    supabase
+    backend.from("queue_settings").select("*").eq("workspace_id", workspaceId).maybeSingle(),
+    backend
       .from("posts")
       .select("scheduled_for")
       .eq("workspace_id", workspaceId)
@@ -69,7 +70,7 @@ export async function addToQueue(input: {
       .not("scheduled_for", "is", null)
       .order("scheduled_for", { ascending: false })
       .limit(1),
-    supabase
+    backend
       .from("posts")
       .select("queue_position")
       .eq("workspace_id", workspaceId)
@@ -116,7 +117,7 @@ export async function addToQueue(input: {
 
   const maxPosition = positionResult.data?.[0]?.queue_position ?? 0;
 
-  const { data: created, error } = await supabase
+  const { data: created, error } = await backend
     .from("posts")
     .insert({
       workspace_id: workspaceId,
@@ -136,6 +137,7 @@ export async function addToQueue(input: {
     return { ok: false, error: `Could not add the post to the queue: ${error?.message ?? ""}` };
   }
 
+  await wakePublisher();
   revalidateQueue();
   return {
     ok: true,
@@ -151,10 +153,10 @@ export async function scheduleDraftInQueue(
   if (session.demo) return { ok: false, error: DEMO_ERROR };
   if (!z.string().uuid().safeParse(postId).success) return { ok: false, error: "Invalid post." };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
 
-  const { data: post, error: postError } = await supabase
+  const { data: post, error: postError } = await backend
     .from("posts")
     .select("id, status, social_account_id, social_page_id")
     .eq("id", postId)
@@ -171,8 +173,8 @@ export async function scheduleDraftInQueue(
   }
 
   const [settingsResult, scheduledResult] = await Promise.all([
-    supabase.from("queue_settings").select("*").eq("workspace_id", workspaceId).maybeSingle(),
-    supabase
+    backend.from("queue_settings").select("*").eq("workspace_id", workspaceId).maybeSingle(),
+    backend
       .from("posts")
       .select("scheduled_for")
       .eq("workspace_id", workspaceId)
@@ -215,7 +217,7 @@ export async function scheduleDraftInQueue(
     };
   }
 
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await backend
     .from("posts")
     .update({ status: "scheduled", scheduled_for: slot.iso })
     .eq("id", postId)
@@ -228,6 +230,7 @@ export async function scheduleDraftInQueue(
     return { ok: false, error: "That draft changed while you were queueing it. Refresh and try again." };
   }
 
+  await wakePublisher();
   revalidateQueue();
   return {
     ok: true,
@@ -243,9 +246,9 @@ export async function reorderQueue(
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
-  const { data, error } = await supabase
+  const { data, error } = await backend
     .from("posts")
     .select("*")
     .eq("workspace_id", workspaceId)
@@ -281,7 +284,7 @@ export async function reorderQueue(
           { id: neighbour.id, time: current.scheduled_for },
         ];
 
-  const resultOne = await supabase
+  const resultOne = await backend
     .from("posts")
     .update({ scheduled_for: first.time })
     .eq("id", first.id)
@@ -293,7 +296,7 @@ export async function reorderQueue(
     return { ok: false, error: "The queue changed while reordering. Refresh and try again." };
   }
 
-  const resultTwo = await supabase
+  const resultTwo = await backend
     .from("posts")
     .update({ scheduled_for: second.time })
     .eq("id", second.id)
@@ -301,7 +304,7 @@ export async function reorderQueue(
     .eq("status", "scheduled")
     .select("id");
   if (resultTwo.error || !resultTwo.data || resultTwo.data.length === 0) {
-    await supabase
+    await backend
       .from("posts")
       .update({ scheduled_for: current.scheduled_for })
       .eq("id", current.id)
@@ -312,6 +315,7 @@ export async function reorderQueue(
     };
   }
 
+  await wakePublisher();
   revalidateQueue();
   return { ok: true, message: "Queue reordered" };
 }
@@ -333,8 +337,8 @@ export async function updateQueueSettings(input: {
   const times = Array.from(new Set(normalizeTimes(data.postingTimes))).sort();
   const days = Array.from(new Set(data.postingDays)).sort((a, b) => a - b);
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("queue_settings").upsert(
+  const backend = await createClient();
+  const { error } = await backend.from("queue_settings").upsert(
     {
       workspace_id: session.workspace.id,
       user_id: session.user.id,
@@ -347,7 +351,7 @@ export async function updateQueueSettings(input: {
   );
   if (error) return { ok: false, error: `Could not save queue settings: ${error.message}` };
 
-  await supabase
+  await backend
     .from("profiles")
     .update({
       timezone: data.timezone,
@@ -356,6 +360,7 @@ export async function updateQueueSettings(input: {
     })
     .eq("id", session.user.id);
 
+  await wakePublisher();
   revalidateQueue();
   revalidatePath("/settings");
   return { ok: true, message: "Queue settings saved" };
@@ -365,11 +370,11 @@ export async function toggleQueuePaused(paused: boolean): Promise<ActionResult> 
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const workspaceId = session.workspace.id;
   // Only touch is_paused. An upsert here used to rewrite timezone/days/times
   // from stale profile defaults, silently discarding saved queue settings.
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await backend
     .from("queue_settings")
     .update({ is_paused: paused })
     .eq("workspace_id", workspaceId)
@@ -378,7 +383,7 @@ export async function toggleQueuePaused(paused: boolean): Promise<ActionResult> 
   if (error) return { ok: false, error: `Could not update the queue: ${error.message}` };
 
   if (!updated || updated.length === 0) {
-    const { error: insertError } = await supabase.from("queue_settings").insert({
+    const { error: insertError } = await backend.from("queue_settings").insert({
       workspace_id: workspaceId,
       user_id: session.user.id,
       timezone: session.profile.timezone,
@@ -391,6 +396,7 @@ export async function toggleQueuePaused(paused: boolean): Promise<ActionResult> 
     }
   }
 
+  await wakePublisher();
   revalidateQueue();
   return {
     ok: true,

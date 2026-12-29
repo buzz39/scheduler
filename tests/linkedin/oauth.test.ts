@@ -97,7 +97,7 @@ describe("requireLinkedInRedirectUri", () => {
     );
   });
 
-  it("rejects the Supabase auth callback path", () => {
+  it("rejects an auth callback path", () => {
     expect(errorCode(() => requireLinkedInRedirectUri(`${APP}/auth/callback`))).toBe(
       "invalid_redirect_path",
     );

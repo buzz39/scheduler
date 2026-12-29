@@ -55,7 +55,7 @@ export default function GlobalError({
           </h1>
           <p style={{ fontSize: 13, lineHeight: 1.6, color: "#66708a", margin: "0 0 20px" }}>
             A fatal error interrupted rendering. Reload the page. If the problem persists, check that
-            your Supabase environment variables are set correctly.
+            the app&apos;s backend is configured.
           </p>
           {error.digest && (
             <p style={{ fontSize: 11, color: "#8a93a8", margin: "0 0 16px", fontFamily: "monospace" }}>

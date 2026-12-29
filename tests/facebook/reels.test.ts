@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { publishToFacebookPage } from "../../supabase/functions/_shared/facebook";
-import { fetchFacebookEngagement } from "../../supabase/functions/_shared/engagement";
+import { publishToFacebookPage } from "../../functions/publisher/shared/facebook";
+import { fetchFacebookEngagement } from "../../functions/publisher/shared/engagement";
 import { reelProblem } from "@/lib/media";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });

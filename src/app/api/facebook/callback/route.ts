@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient, getCurrentUser } from "@/lib/supabase/server";
-import { isServiceRoleConfigured, isSupabaseConfigured } from "@/lib/env";
+import { storeSocialTokens } from "@/lib/tokens/store";
+import { isTokenKeyConfigured } from "@/lib/tokens/crypto";
+import { createAdminClient, getCurrentUser } from "@/lib/backend/server";
+import { isBackendConfigured } from "@/lib/env";
 import {
   FacebookOAuthError,
   exchangeCodeForToken,
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
   const oauthError = request.nextUrl.searchParams.get("error");
   const errorDescription = request.nextUrl.searchParams.get("error_description");
 
-  if (!isSupabaseConfigured()) {
+  if (!isBackendConfigured()) {
     return NextResponse.redirect(new URL("/setup", origin));
   }
 
@@ -49,10 +51,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/login?next=/accounts&reason=session", origin));
   }
 
-  if (!isServiceRoleConfigured()) {
+  if (!isTokenKeyConfigured()) {
     return failure(
       origin,
-      "Facebook could not be connected because SUPABASE_SERVICE_ROLE_KEY is not configured on the server. Add it to the hosting environment and try again.",
+      "Facebook could not be connected because TOKEN_ENCRYPTION_KEY is not configured on the server. Add it to the hosting environment and try again.",
     );
   }
 
@@ -144,7 +146,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { error: tokenStoreError } = await admin.rpc("store_social_tokens", {
+    const { error: tokenStoreError } = await storeSocialTokens(admin, {
       p_account_id: account.id,
       p_access_token: accessToken,
       p_refresh_token: null,
@@ -155,8 +157,8 @@ export async function GET(request: NextRequest) {
     if (tokenStoreError) {
       await admin.from("social_accounts").delete().eq("id", account.id);
       throw new FacebookOAuthError(
-        "Facebook credentials could not be stored securely. Check that Supabase Vault is enabled.",
-        "vault_store_failed",
+        "Facebook credentials could not be stored securely. Please try connecting again.",
+        "token_store_failed",
       );
     }
 

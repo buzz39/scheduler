@@ -10,7 +10,7 @@ import {
   publishToFacebookPage,
   refreshFacebookToken,
   type FacebookPublishInput,
-} from "../../supabase/functions/_shared/facebook";
+} from "../../functions/publisher/shared/facebook";
 
 function baseInput(overrides: Partial<FacebookPublishInput> = {}): FacebookPublishInput {
   return {

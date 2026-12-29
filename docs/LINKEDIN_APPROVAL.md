@@ -125,7 +125,7 @@ LinkedIn reviews API access manually. A strong submission:
 - Describes the exact use case: “schedule and publish LinkedIn posts for a member and their company
   page”.
 - Shows a working product (a demo video or staging URL).
-- Explains the OAuth flow and where tokens are stored (Supabase Vault, server-side only).
+- Explains the OAuth flow and where tokens are stored (encrypted, server-side only).
 - Confirms the app does not scrape, automate logins, or post without user action.
 - Lists the scopes and why each is needed (see the table above).
 - Includes a privacy policy and terms URL.
@@ -138,7 +138,7 @@ LinkedIn reviews API access manually. A strong submission:
 - LINKFLOW refreshes the access token automatically when it is within **5 minutes** of expiry.
 - If the refresh token is missing or expired, the account is marked `needs_reconnect` and the user
   must reconnect.
-- Tokens are stored in Supabase Vault and are never returned to the browser.
+- Tokens are stored encrypted and are never returned to the browser.
 
 ## 8. Rate limits and errors
 
@@ -162,7 +162,7 @@ Common errors and fixes:
 LINKFLOW sends `LinkedIn-Version` (default `202610`, configurable through `LINKEDIN_API_VERSION`).
 LinkedIn supports the current version plus the previous eleven monthly versions.
 LinkedIn retires versions over time. If publishing starts returning `426 Upgrade Required` or
-version errors, bump `LINKEDIN_API_VERSION` in both the web app environment and the Edge Function
+version errors, bump `LINKEDIN_API_VERSION` in both the web app environment and the publisher
 secrets.
 
 Reference: <https://learn.microsoft.com/en-us/linkedin/marketing/versioning>
@@ -174,7 +174,7 @@ Reference: <https://learn.microsoft.com/en-us/linkedin/marketing/versioning>
 - [ ] Sign In with LinkedIn (OpenID) added
 - [ ] Share on LinkedIn added
 - [ ] Community Management API requested/approved (only if you need company pages)
-- [ ] `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` set in the web app and Edge Function
+- [ ] `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` set in the web app and publisher
 - [ ] `LINKEDIN_SCOPES` includes the org scopes (safe before approval — LINKFLOW falls back to a personal-only connection)
 - [ ] A real personal post published successfully
 - [ ] A company page appears with the correct role and `can_publish` state

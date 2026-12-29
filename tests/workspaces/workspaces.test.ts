@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Static guards for the shared-workspace migration. These pieces cannot run in
- * Vitest (they are SQL and an Edge Function), so the tests pin the contract
- * that keeps collaborators seeing the same data as the owner.
+ * Static guards for the shared-workspace schema. The SQL itself is exercised by
+ * tests/db/rls.sql against a real Postgres; these pin the app and publisher
+ * side of the contract that keeps collaborators seeing the same data.
  */
 
 const root = process.cwd();
@@ -14,72 +14,26 @@ function read(path: string) {
   return readFileSync(join(root, path), "utf8");
 }
 
-const migration = read("supabase/migrations/20261119000100_workspaces.sql");
+const migration = read("migrations/20261229120000_linkflow_schema.sql");
 const queueActions = read("src/lib/actions/queue.ts");
 const postActions = read("src/lib/actions/posts.ts");
 const settingsData = read("src/lib/data/settings.ts");
-const edgeFunction = read("supabase/functions/publish-scheduled-posts/index.ts");
+const edgeFunction = read("functions/publisher/index.ts");
 const session = read("src/lib/session.ts");
 
-describe("workspace migration", () => {
-  it("creates workspace tables and role helpers", () => {
-    expect(migration).toContain("create table if not exists public.workspaces");
-    expect(migration).toContain("create table if not exists public.workspace_members");
-    expect(migration).toContain("create table if not exists public.workspace_invites");
-    for (const helper of [
-      "is_workspace_member",
-      "can_edit_workspace",
-      "is_workspace_owner",
-      "shares_workspace_with",
-    ]) {
-      expect(migration).toContain(`function public.${helper}`);
-    }
-  });
-
-  it("moves every content table onto workspace_id", () => {
-    for (const table of [
-      "social_accounts",
-      "social_pages",
-      "publishing_schedules",
-      "posts",
-      "post_media",
-      "queue_settings",
-    ]) {
-      expect(migration).toContain(`alter table public.${table}`);
-      expect(migration).toContain("workspace_id");
-    }
-    expect(migration).toContain("primary key (workspace_id)");
-    expect(migration).toContain("on public.social_accounts (workspace_id, provider, provider_account_id)");
-    expect(migration).toContain("on public.social_pages (workspace_id, provider, provider_page_id)");
-  });
-
+describe("schema", () => {
   it("pauses and claims the queue per workspace, not per user", () => {
-    expect(migration).toContain("where qs.workspace_id = p.workspace_id and qs.is_paused = true");
+    expect(migration).toContain("qs.workspace_id = p.workspace_id");
     expect(migration).not.toContain("where qs.user_id = p.user_id");
   });
 
-  it("lets teammates read each other's media but only upload to their own folder", () => {
-    expect(migration).toContain("public.can_access_media_path");
-    expect(migration).toContain("public.shares_workspace_with(owner_user)");
-    expect(migration).toContain("(storage.foldername(name))[1] = (select auth.uid())::text");
+  it("only lets a media row point at a file its writer can reach", () => {
+    expect(migration).toContain("public.can_access_media_path(split_part(storage_path, '/', 1))");
   });
 
-  it("keeps workspace tables away from signed-out visitors", () => {
-    expect(migration).toContain("revoke all on public.workspaces from anon;");
-    expect(migration).toContain("revoke all on public.workspace_members from anon;");
-    expect(migration).toContain("revoke all on public.workspace_invites from anon;");
-  });
-
-  it("grants the new workspace column on the column-locked accounts table", () => {
-    // social_accounts only grants column-level SELECT (tokens live in Vault),
-    // so a missing column grant breaks every account query at runtime.
-    expect(migration).toContain("grant select (workspace_id) on public.social_accounts to authenticated;");
-  });
-
-  it("auto-accepts invites for existing and new users", () => {
-    expect(migration).toContain("function public.handle_new_user");
-    expect(migration).toContain("where lower(email) = lower(coalesce(new.email, ''))");
-    expect(migration).toContain("function public.accept_workspace_invites");
+  it("keeps stored tokens away from signed-in users", () => {
+    expect(migration).toContain("alter table public.social_tokens enable row level security;");
+    expect(migration).not.toMatch(/grant [^;]*on public\.social_tokens to [^;]*authenticated/);
   });
 });
 

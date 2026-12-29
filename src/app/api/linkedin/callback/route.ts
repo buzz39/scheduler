@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient, getCurrentUser } from "@/lib/supabase/server";
+import { storeSocialTokens } from "@/lib/tokens/store";
+import { isTokenKeyConfigured } from "@/lib/tokens/crypto";
+import { createAdminClient, getCurrentUser } from "@/lib/backend/server";
 import {
   getLinkedInScopeList,
-  isServiceRoleConfigured,
-  isSupabaseConfigured,
+  isBackendConfigured,
 } from "@/lib/env";
 import {
   LinkedInOAuthError,
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
   const oauthError = request.nextUrl.searchParams.get("error");
   const errorDescription = request.nextUrl.searchParams.get("error_description");
 
-  if (!isSupabaseConfigured()) {
+  if (!isBackendConfigured()) {
     return NextResponse.redirect(new URL("/setup", origin));
   }
 
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
       // sign-in and personal posting keep working while LinkedIn reviews the
       // app. The state row records what was requested, which also acts as the
       // loop guard: the retried attempt stores personal scopes only.
-      if (state && isServiceRoleConfigured()) {
+      if (state && isTokenKeyConfigured()) {
         const admin = createAdminClient();
         const { data: stateRow } = await admin
           .from("oauth_states")
@@ -90,10 +91,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/login?next=/accounts&reason=session", origin));
   }
 
-  if (!isServiceRoleConfigured()) {
+  if (!isTokenKeyConfigured()) {
     return failure(
       origin,
-      "LinkedIn could not be connected because SUPABASE_SERVICE_ROLE_KEY is not configured on the server. Add it to the hosting environment and try again.",
+      "LinkedIn could not be connected because TOKEN_ENCRYPTION_KEY is not configured on the server. Add it to the hosting environment and try again.",
     );
   }
 
@@ -184,7 +185,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { error: tokenStoreError } = await admin.rpc("store_social_tokens", {
+    const { error: tokenStoreError } = await storeSocialTokens(admin, {
       p_account_id: account.id,
       p_access_token: token.access_token,
       p_refresh_token: token.refresh_token ?? null,
@@ -196,8 +197,8 @@ export async function GET(request: NextRequest) {
       // Remove the half-connected account so tokens and metadata never drift.
       await admin.from("social_accounts").delete().eq("id", account.id);
       throw new LinkedInOAuthError(
-        "LinkedIn credentials could not be stored securely. Check that Supabase Vault is enabled.",
-        "vault_store_failed",
+        "LinkedIn credentials could not be stored securely. Please try connecting again.",
+        "token_store_failed",
       );
     }
 

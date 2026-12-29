@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import type { WorkspaceInvite, WorkspaceMember, WorkspaceRole } from "@/lib/types";
 
 type MemberRow = {
@@ -19,15 +19,15 @@ type ProfileRow = {
  * owner (RLS), so non-owners simply get an empty list.
  */
 export async function getWorkspaceMembers(workspaceId: string) {
-  const supabase = await createClient();
+  const backend = await createClient();
 
   const [{ data: memberRows }, { data: inviteRows }] = await Promise.all([
-    supabase
+    backend
       .from("workspace_members")
       .select("user_id, role, created_at")
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: true }),
-    supabase
+    backend
       .from("workspace_invites")
       .select("id, email, role, created_at, expires_at")
       .eq("workspace_id", workspaceId)
@@ -39,7 +39,7 @@ export async function getWorkspaceMembers(workspaceId: string) {
   const userIds = rows.map((row) => row.user_id);
 
   const { data: profileRows } = userIds.length
-    ? await supabase
+    ? await backend
         .from("profiles")
         .select("id, full_name, email, avatar_url")
         .in("id", userIds)

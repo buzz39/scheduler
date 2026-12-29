@@ -34,7 +34,7 @@ import {
   classifyLinkedInStatus,
   computeRetryDelaySeconds,
   publishToLinkedIn,
-} from "../supabase/functions/_shared/linkedin";
+} from "../functions/publisher/shared/linkedin";
 
 const KOLKATA = "Asia/Kolkata";
 const NEW_YORK = "America/New_York";
@@ -333,18 +333,16 @@ await asyncCheck("publishing", "Empty and oversized posts are rejected locally",
 type Readiness = { label: string; ready: boolean; detail: string };
 const readiness: Readiness[] = [
   {
-    label: "Supabase URL + public key",
+    label: "Amplify backend",
     ready: Boolean(
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
-        (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-          process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
+      process.env.AMPLIFY_BACKEND_URL && process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY,
     ),
     detail: "Required for auth and the dashboard",
   },
   {
-    label: "Supabase service role key",
-    ready: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-    detail: "Required for token RPCs and admin actions",
+    label: "TOKEN_ENCRYPTION_KEY",
+    ready: Boolean(process.env.TOKEN_ENCRYPTION_KEY),
+    detail: "Required to store provider tokens",
   },
   {
     label: "LinkedIn client id + secret",
@@ -354,21 +352,17 @@ const readiness: Readiness[] = [
   {
     label: "CRON_SECRET",
     ready: Boolean(process.env.CRON_SECRET),
-    detail: "Shared secret between pg_net and the Edge Function",
+    detail: "Shared secret between the app and the publisher",
   },
   {
-    label: "Migrations present",
-    ready: ["20260101000100_core_schema.sql", "20260101000200_publishing_engine.sql", "20260101000300_cron.sql"].every(
-      (file) => existsSync(join(process.cwd(), "supabase", "migrations", file)),
-    ),
-    detail: "supabase/migrations",
+    label: "Migration present",
+    ready: existsSync(join(process.cwd(), "migrations", "20261229120000_linkflow_schema.sql")),
+    detail: "migrations/",
   },
   {
-    label: "Edge Function present",
-    ready: existsSync(
-      join(process.cwd(), "supabase", "functions", "publish-scheduled-posts", "index.ts"),
-    ),
-    detail: "publish-scheduled-posts",
+    label: "Publisher present",
+    ready: existsSync(join(process.cwd(), "functions", "publisher", "index.ts")),
+    detail: "functions/publisher",
   },
 ];
 
@@ -423,7 +417,7 @@ if (failed.length > 0) {
   console.log(
     "Real LinkedIn delivery is verified only by running the workflow against an approved app:",
   );
-  console.log("  1. connect an account, 2. schedule a post 2 minutes out, 3. watch the Edge Function logs.");
+  console.log("  1. connect an account, 2. schedule a post 2 minutes out, 3. watch the publisher logs.");
 }
 }
 

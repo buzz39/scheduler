@@ -228,7 +228,7 @@ export default async function PostsPage({
       {data.demo && (
         <div className="text-muted-foreground mt-4 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-[11.5px] leading-relaxed">
           <span className="font-semibold text-amber-600 dark:text-amber-400">Demo data.</span> These
-          posts are generated locally and are read-only. Connect Supabase to manage real posts.
+          posts are generated locally and are read-only. Sign in to manage real posts.
         </div>
       )}
     </div>

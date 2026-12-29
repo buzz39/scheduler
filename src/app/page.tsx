@@ -38,7 +38,7 @@ const FEATURES = [
     icon: TimerReset,
     title: "Publishes while you're offline",
     description:
-      "Supabase Cron wakes the publishing engine every minute. Your laptop can be closed — the queue keeps moving.",
+      "The publishing engine wakes when a post is due. Your laptop can be closed — the queue keeps moving.",
     tone: "from-violet-500/15 to-fuchsia-500/5 text-violet-600 dark:text-violet-300",
   },
   {
@@ -57,7 +57,7 @@ const FEATURES = [
   },
   {
     icon: ShieldCheck,
-    title: "Tokens locked in Supabase Vault",
+    title: "Tokens encrypted at rest",
     description:
       "OAuth tokens never touch the browser, localStorage or your logs. Row Level Security keeps every workspace isolated.",
     tone: "from-amber-500/15 to-orange-500/5 text-amber-600 dark:text-amber-300",
@@ -86,7 +86,7 @@ const STEPS = [
     number: "01",
     title: "Connect LinkedIn or Facebook",
     description:
-      "Authorize your LinkedIn profile/company page or a Facebook Page through official OAuth. Tokens are stored server-side in Vault.",
+      "Authorize your LinkedIn profile/company page or a Facebook Page through official OAuth. Tokens are encrypted and stored server-side.",
   },
   {
     number: "02",
@@ -337,8 +337,8 @@ export default async function LandingPage() {
 
         <div className="mt-12 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-[11px] font-medium text-muted-foreground/80">
           <span className="inline-flex items-center gap-1.5"><Linkedin className="size-3.5" /> Official LinkedIn API</span>
-          <span className="inline-flex items-center gap-1.5"><Layers3 className="size-3.5" /> Supabase Postgres + RLS</span>
-          <span className="inline-flex items-center gap-1.5"><KeyRound className="size-3.5" /> Vault-encrypted tokens</span>
+          <span className="inline-flex items-center gap-1.5"><Layers3 className="size-3.5" /> Amplify Postgres + RLS</span>
+          <span className="inline-flex items-center gap-1.5"><KeyRound className="size-3.5" /> Encrypted tokens</span>
           <span className="inline-flex items-center gap-1.5"><FlaskConical className="size-3.5" /> Mock mode for testing</span>
         </div>
       </section>
@@ -499,13 +499,13 @@ export default async function LandingPage() {
             </h2>
             <p className="mt-4 text-[13.5px] leading-relaxed text-muted-foreground">
               LINKFLOW never exposes LinkedIn credentials to the browser. OAuth happens server-side,
-              tokens are sealed in Supabase Vault, and every table is protected by Row Level
+              tokens are encrypted, and every table is protected by Row Level
               Security.
             </p>
             <ul className="mt-6 space-y-3">
               {[
                 "Server-only OAuth with single-use state",
-                "Tokens sealed in Supabase Vault — never in tables or logs",
+                "Tokens encrypted before storage — never in logs",
                 "Row Level Security on every workspace table",
                 "Atomic post claiming prevents duplicate publishing",
                 "Permanent errors fail fast; temporary errors back off",
@@ -536,7 +536,7 @@ export default async function LandingPage() {
           {[
             {
               q: "Does this work when my computer is off?",
-              a: "Yes. Publishing is handled by a Supabase Edge Function triggered by pg_cron every minute. Your browser is only needed to write and schedule posts.",
+              a: "Yes. Publishing is handled by a server function that wakes when a post is due. Your browser is only needed to write and schedule posts.",
             },
             {
               q: "Can I publish to my LinkedIn Company Page?",

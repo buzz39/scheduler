@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { signUpAction, type AuthState } from "@/lib/auth/actions";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +49,6 @@ export function SignupForm() {
         </p>
       </div>
 
-      <OAuthButtons dividerLabel="or sign up with email" />
 
       <form action={formAction} className="space-y-4">
         <div className="space-y-1.5">

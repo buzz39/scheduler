@@ -11,7 +11,7 @@ export function DemoBanner() {
           Nothing is sent to LinkedIn and changes are disabled.
         </span>
         <Link href="/setup" className="ml-auto inline-flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
-          <ShieldCheck className="size-3.5" /> Connect Supabase to go live
+          <ShieldCheck className="size-3.5" /> Connect a backend to go live
         </Link>
       </div>
     </div>

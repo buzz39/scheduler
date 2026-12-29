@@ -1,7 +1,7 @@
 import { getAccountsOverview } from "@/lib/data/accounts";
 import { demoPosts } from "@/lib/demo/fixtures";
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import {
   summarizeTargets,
   type TargetPostRow,
@@ -37,8 +37,8 @@ export async function getTargetAnalytics(): Promise<TargetAnalytics> {
     };
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("posts")
     .select(
       "social_account_id, social_page_id, status, like_count, comment_count, share_count, published_at",

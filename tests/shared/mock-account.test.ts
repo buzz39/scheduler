@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MOCK_PROVIDER_ACCOUNT_PREFIXES,
   isMockProviderAccountId,
-} from "../../supabase/functions/_shared/mock";
+} from "../../functions/publisher/shared/mock";
 import { MOCK_PROVIDER_PREFIX } from "@/lib/linkedin/mock-account";
 import { FACEBOOK_MOCK_PROVIDER_PREFIX } from "@/lib/facebook/mock-account";
 

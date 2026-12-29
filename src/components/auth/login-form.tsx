@@ -6,7 +6,6 @@ import { Eye, EyeOff, Loader2, LogIn, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { signInAction, type AuthState } from "@/lib/auth/actions";
 
 export function LoginForm({ next, notice }: { next?: string; notice?: string }) {
@@ -29,7 +28,6 @@ export function LoginForm({ next, notice }: { next?: string; notice?: string }) 
         </div>
       )}
 
-      <OAuthButtons next={next} dividerLabel="or sign in with email" />
 
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="next" value={next ?? ""} />

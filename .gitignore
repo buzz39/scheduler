@@ -43,3 +43,8 @@ next-env.d.ts
 
 .vercel
 .env*
+/.amplify/
+
+.secrets/
+/amplify.local.json
+functions/publisher/dist/

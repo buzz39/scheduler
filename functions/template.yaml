@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: LINKFLOW publisher for one Amplify environment.
+
+# Deploy one stack per environment with scripts/deploy-publisher.mjs.
+Parameters:
+  BackendUrl:
+    Type: String
+  BranchArn:
+    Type: String
+  BucketName:
+    Type: String
+  TokenEncryptionKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  CronSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  EnvironmentName:
+    Type: String
+    AllowedValues: [preview, production]
+  LinkedInClientId:
+    Type: String
+    Default: ''
+  LinkedInClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+  FacebookAppId:
+    Type: String
+    Default: ''
+  FacebookAppSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+
+Resources:
+  ScheduleRoleForFunction:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' }
+      Policies:
+        - PolicyName: invoke-publisher
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:linkflow-${EnvironmentName}-publisher'
+
+  Publisher:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'linkflow-${EnvironmentName}-publisher'
+      CodeUri: publisher/dist/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 300
+      Environment:
+        Variables:
+          AMPLIFY_BACKEND_URL: !Ref BackendUrl
+          BUCKET_NAME: !Ref BucketName
+          TOKEN_ENCRYPTION_KEY: !Ref TokenEncryptionKey
+          CRON_SECRET: !Ref CronSecret
+          LINKFLOW_ENV: !Ref EnvironmentName
+          LINKEDIN_CLIENT_ID: !Ref LinkedInClientId
+          LINKEDIN_CLIENT_SECRET: !Ref LinkedInClientSecret
+          FACEBOOK_APP_ID: !Ref FacebookAppId
+          FACEBOOK_APP_SECRET: !Ref FacebookAppSecret
+          SCHEDULE_NAME: !Sub 'linkflow-${EnvironmentName}-next'
+          SCHEDULE_ROLE_ARN: !GetAtt ScheduleRoleForFunction.Arn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: amplifygen3:Connect
+              Resource: !Ref BranchArn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/*'
+            - Effect: Allow
+              Action: [scheduler:CreateSchedule, scheduler:UpdateSchedule]
+              Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/linkflow-${EnvironmentName}-next'
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !GetAtt ScheduleRoleForFunction.Arn
+      FunctionUrlConfig:
+        AuthType: NONE
+      Events:
+        Sweep:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(6 hours)
+
+Outputs:
+  FunctionUrl:
+    Value: !GetAtt PublisherUrl.FunctionUrl
+  FunctionName:
+    Value: !Ref Publisher

@@ -214,7 +214,7 @@ export default async function DashboardPage({
             )}
             <div className="text-muted-foreground rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-[11px] leading-relaxed">
               <span className="font-semibold text-foreground/80">Publishing engine:</span> runs every
-              minute via Supabase Cron. Paused queues hold posts and resume exactly where they left
+              minute they are due. Paused queues hold posts and resume exactly where they left
               off.
             </div>
           </CardContent>
@@ -300,7 +300,7 @@ export default async function DashboardPage({
       {session.demo && (
         <div className="text-muted-foreground rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-[11.5px] leading-relaxed">
           <span className="font-semibold text-amber-600 dark:text-amber-400">Demo workspace.</span>{" "}
-          This data is generated locally so you can explore the interface. Connect Supabase and sign
+          This data is generated locally so you can explore the interface. Sign
           in to publish for real — see the{" "}
           <Link href="/setup" className="font-medium underline">
             setup guide

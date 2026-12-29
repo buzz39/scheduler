@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { isDemoMode, isBackendConfigured } from "@/lib/env";
+import { createClient, getCurrentUser } from "@/lib/backend/server";
 import { demoProfile } from "@/lib/demo/fixtures";
 import type { Profile, Workspace, WorkspaceRole } from "@/lib/types";
 
@@ -30,45 +30,11 @@ type MembershipRow = {
     | null;
 };
 
-function metadataString(
-  metadata: Record<string, unknown> | undefined,
-  keys: string[],
-): string | null {
-  for (const key of keys) {
-    const value = metadata?.[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
-}
-
-function fallbackProfile(
-  userId: string,
-  email: string | null,
-  fullName: string | null,
-  avatarUrl: string | null,
-): Profile {
-  return {
-    id: userId,
-    email,
-    full_name: fullName,
-    headline: null,
-    avatar_url: avatarUrl,
-    timezone: "Asia/Kolkata",
-    default_posting_time: "10:00:00",
-    default_posting_days: [1, 2, 3, 4, 5, 6, 7],
-    theme: "system",
-    onboarded: false,
-    active_workspace_id: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-}
-
 async function loadWorkspaces(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  backend: Awaited<ReturnType<typeof createClient>>,
   userId: string,
 ): Promise<Workspace[]> {
-  const { data } = await supabase
+  const { data } = await backend
     .from("workspace_members")
     .select("role, workspace:workspaces!inner(id, name, owner_id, created_at)")
     .eq("user_id", userId);
@@ -107,75 +73,39 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
       demo: true,
     };
   }
-  if (!isSupabaseConfigured()) return null;
+  if (!isBackendConfigured()) return null;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user) return null;
+  const user = await getCurrentUser();
+  if (!user) return null;
 
-  const { data: profileRow } = await supabase
-    .from("profiles")
-    .select(PROFILE_COLUMNS)
-    .eq("id", user.id)
-    .maybeSingle();
+  const backend = await createClient();
+  const readProfile = () =>
+    backend.from("profiles").select(PROFILE_COLUMNS).eq("id", user.id).maybeSingle();
 
-  const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
-  // Google sends `avatar_url` and `picture`; other providers vary.
-  const metadataAvatar = metadataString(metadata, ["avatar_url", "picture"]);
-
-  let profile = profileRow as Profile | null;
-
-  if (profile && !profile.avatar_url && metadataAvatar) {
-    // Backfill avatars for accounts created before the provider metadata was
-    // captured by the sign-up trigger.
-    const { data: updated } = await supabase
-      .from("profiles")
-      .update({ avatar_url: metadataAvatar })
-      .eq("id", user.id)
-      .select(PROFILE_COLUMNS)
-      .maybeSingle();
-    if (updated) profile = updated as Profile;
-  }
+  let profile = (await readProfile()).data as Profile | null;
 
   if (!profile) {
-    // The database trigger normally creates this row. Self-heal older accounts
-    // and OAuth sign-ups that raced the trigger.
-    const fullName =
-      metadataString(metadata, ["full_name", "name"]) ??
-      user.email?.split("@")[0] ??
-      null;
-    const { data: created } = await supabase
-      .from("profiles")
-      .insert({
-        id: user.id,
-        email: user.email ?? null,
-        full_name: fullName,
-        avatar_url: metadataAvatar,
-      })
-      .select(PROFILE_COLUMNS)
-      .maybeSingle();
-    profile =
-      (created as Profile | null) ??
-      fallbackProfile(user.id, user.email ?? null, fullName, metadataAvatar);
+    // First visit: the backend has no sign-up trigger, so this creates the
+    // profile and the personal workspace.
+    await backend.rpc("ensure_personal_workspace");
+    profile = (await readProfile()).data as Profile | null;
   }
 
   if (!profile) return null;
 
-  // Existing users who were invited by email are added the next time they load
-  // the app. New signups are handled by the auth trigger.
+  // Users who were invited by email are added the next time they load the app.
   if (user.email) {
-    await supabase.rpc("accept_workspace_invites");
+    await backend.rpc("accept_workspace_invites");
+    // Accepting an invite switches the active workspace.
+    profile = ((await readProfile()).data as Profile | null) ?? profile;
   }
 
-  let workspaces = await loadWorkspaces(supabase, user.id);
+  let workspaces = await loadWorkspaces(backend, user.id);
 
   if (workspaces.length === 0) {
-    // Legacy rows and signups that predate the workspace migration.
-    await supabase.rpc("ensure_personal_workspace");
-    workspaces = await loadWorkspaces(supabase, user.id);
+    // A member who was removed from their last workspace gets a new one.
+    await backend.rpc("ensure_personal_workspace");
+    workspaces = await loadWorkspaces(backend, user.id);
   }
 
   if (workspaces.length === 0) {
@@ -189,7 +119,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     workspaces[0];
 
   if (activeWorkspaceId !== active.id) {
-    await supabase
+    await backend
       .from("profiles")
       .update({ active_workspace_id: active.id })
       .eq("id", user.id);

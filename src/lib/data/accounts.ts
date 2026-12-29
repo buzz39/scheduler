@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { demoAccounts } from "@/lib/demo/fixtures";
 import {
   hasOrganizationAdminScope,
@@ -30,16 +30,16 @@ export async function getAccountsOverview(): Promise<AccountsOverview> {
     };
   }
 
-  const supabase = await createClient();
+  const backend = await createClient();
   const [accountsResult, pagesResult] = await Promise.all([
-    supabase
+    backend
       .from("social_accounts")
       .select(
         "id, workspace_id, user_id, provider, provider_account_id, display_name, avatar_url, email, scopes, status, token_expires_at, refresh_token_expires_at, last_refreshed_at, last_error, connected_at, created_at, updated_at",
       )
       .eq("workspace_id", session.workspace.id)
       .order("created_at", { ascending: true }),
-    supabase
+    backend
       .from("social_pages")
       .select(
         "id, workspace_id, user_id, social_account_id, provider, provider_page_id, name, vanity_name, logo_url, page_type, role, can_publish, status, created_at, updated_at",
@@ -152,8 +152,8 @@ export async function resolveTarget(
   accountId: string,
   pageId: string | null,
 ) {
-  const supabase = await createClient();
-  const { data: account } = await supabase
+  const backend = await createClient();
+  const { data: account } = await backend
     .from("social_accounts")
     .select("id, workspace_id, user_id, provider, provider_account_id, scopes, status, display_name")
     .eq("id", accountId)
@@ -180,7 +180,7 @@ export async function resolveTarget(
       };
     }
 
-    const { data: page } = await supabase
+    const { data: page } = await backend
       .from("social_pages")
       .select("id, workspace_id, user_id, social_account_id, provider_page_id, name, can_publish")
       .eq("id", pageId)
@@ -225,7 +225,7 @@ export async function resolveTarget(
     };
   }
 
-  const { data: page } = await supabase
+  const { data: page } = await backend
     .from("social_pages")
     .select("id, workspace_id, user_id, social_account_id, provider_page_id, name, can_publish")
     .eq("id", pageId)

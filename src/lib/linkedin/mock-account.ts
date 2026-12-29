@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
  * means a fresh checkout cannot exercise the scheduler end-to-end. When
  * LINKEDIN_MOCK_MODE=true and no client credentials are configured, the connect
  * route creates a clearly-labelled mock account instead so the real database,
- * server actions, queue and Edge Function can be tested with `is_mock = true`.
+ * server actions, queue and publisher can be tested with `is_mock = true`.
  *
  * This module is only ever called after `isLinkedInMockMode()` has been checked
  * (which is hard-disabled in production).

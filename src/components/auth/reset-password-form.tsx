@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updatePasswordAction, type AuthState } from "@/lib/auth/actions";
 
-export function ResetPasswordForm({ email }: { email: string | null }) {
+export function ResetPasswordForm({ token }: { token: string }) {
   const [state, formAction, pending] = useActionState<AuthState, FormData>(
     updatePasswordAction,
     {},
@@ -23,17 +23,12 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
           Choose a new password
         </h1>
         <p className="text-muted-foreground mt-2 text-[12.5px] leading-relaxed">
-          {email ? (
-            <>
-              Setting a new password for <span className="font-medium text-foreground">{email}</span>.
-            </>
-          ) : (
-            "Set a new password for your LINKFLOW account."
-          )}
+          Set a new password for your LINKFLOW account.
         </p>
       </div>
 
       <form action={formAction} className="space-y-4">
+        <input type="hidden" name="token" value={token} />
         <div className="space-y-1.5">
           <Label htmlFor="password">New password</Label>
           <Input

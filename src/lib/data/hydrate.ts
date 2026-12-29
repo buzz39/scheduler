@@ -1,4 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { signedUrls } from "@/lib/storage";
+import type { BackendClient } from "@/lib/backend/server";
 import type { Post, PostWithRelations } from "@/lib/types";
 
 type AccountRow = {
@@ -30,7 +31,7 @@ type MediaRow = {
 };
 
 export async function hydratePosts(
-  supabase: SupabaseClient,
+  backend: BackendClient,
   posts: Post[],
 ): Promise<PostWithRelations[]> {
   if (posts.length === 0) return [];
@@ -45,18 +46,18 @@ export async function hydratePosts(
 
   const [accountsResult, pagesResult, mediaResult] = await Promise.all([
     accountIds.length
-      ? supabase
+      ? backend
           .from("social_accounts")
           .select("id, display_name, avatar_url, provider, provider_account_id, status")
           .in("id", accountIds)
       : Promise.resolve({ data: [], error: null }),
     pageIds.length
-      ? supabase
+      ? backend
           .from("social_pages")
           .select("id, name, logo_url, provider_page_id")
           .in("id", pageIds)
       : Promise.resolve({ data: [], error: null }),
-    supabase
+    backend
       .from("post_media")
       .select("id, workspace_id, post_id, user_id, storage_path, mime_type, alt_text, size_bytes, created_at")
       .in("post_id", postIds),
@@ -101,18 +102,12 @@ export async function hydratePosts(
   });
 }
 
+/** The posts come from RLS-filtered queries, which is the access check. */
 export async function signedMediaUrls(
-  supabase: SupabaseClient,
   posts: PostWithRelations[],
 ): Promise<Record<string, string>> {
   const paths = posts
     .map((post) => post.media?.storage_path)
     .filter((path): path is string => Boolean(path));
-  if (paths.length === 0) return {};
-  const { data } = await supabase.storage.from("post-media").createSignedUrls(paths, 3600);
-  const map: Record<string, string> = {};
-  for (const item of data ?? []) {
-    if (item.path && item.signedUrl) map[item.path] = item.signedUrl;
-  }
-  return map;
+  return signedUrls(paths);
 }

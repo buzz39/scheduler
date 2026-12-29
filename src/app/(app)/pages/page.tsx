@@ -246,7 +246,7 @@ export default async function PagesPage() {
       {demo && (
         <div className="text-muted-foreground mt-4 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-[11.5px] leading-relaxed">
           <span className="font-semibold text-amber-600 dark:text-amber-400">Demo data.</span> This
-          workspace is generated locally. Connect Supabase and your real pages to see live numbers.
+          workspace is generated locally. Connect your real pages to see live numbers.
         </div>
       )}
     </div>

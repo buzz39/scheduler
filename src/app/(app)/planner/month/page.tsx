@@ -33,7 +33,6 @@ export default async function MonthPlannerPage() {
         defaultTime={defaultTime}
         defaultStartDate={upcomingMonday(timezone)}
         demo={session.demo}
-        userId={session.user.id}
       />
     </div>
   );

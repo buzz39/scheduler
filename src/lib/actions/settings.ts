@@ -1,14 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/backend/server";
 import { requireSession } from "@/lib/session";
 import { settingsSchema } from "@/lib/validation";
 import { normalizeTime } from "@/lib/scheduling/timezone";
 import type { ActionResult } from "@/lib/types";
 
 const DEMO_ERROR =
-  "This is a read-only demo workspace. Connect Supabase and sign in to save changes.";
+  "This is a read-only demo workspace. Sign in to save changes.";
 
 export async function updateSettings(input: {
   fullName: string;
@@ -34,8 +34,8 @@ export async function updateSettings(input: {
   const time = normalizeTime(data.defaultPostingTime) ?? "10:00";
   const days = Array.from(new Set(data.defaultPostingDays)).sort((a, b) => a - b);
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const backend = await createClient();
+  const { error } = await backend
     .from("profiles")
     .update({
       full_name: data.fullName,
@@ -49,7 +49,7 @@ export async function updateSettings(input: {
 
   if (error) return { ok: false, error: `Could not save settings: ${error.message}` };
 
-  const { error: queueError } = await supabase.from("queue_settings").upsert(
+  const { error: queueError } = await backend.from("queue_settings").upsert(
     {
       workspace_id: session.workspace.id,
       user_id: session.user.id,
@@ -77,8 +77,8 @@ export async function setThemePreference(
 ): Promise<ActionResult> {
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
-  const supabase = await createClient();
-  const { error } = await supabase
+  const backend = await createClient();
+  const { error } = await backend
     .from("profiles")
     .update({ theme })
     .eq("id", session.user.id);
@@ -90,8 +90,8 @@ export async function setThemePreference(
 export async function completeOnboarding(): Promise<ActionResult> {
   const session = await requireSession();
   if (session.demo) return { ok: false, error: DEMO_ERROR };
-  const supabase = await createClient();
-  await supabase.from("profiles").update({ onboarded: true }).eq("id", session.user.id);
+  const backend = await createClient();
+  await backend.from("profiles").update({ onboarded: true }).eq("id", session.user.id);
   revalidatePath("/dashboard");
   return { ok: true };
 }
