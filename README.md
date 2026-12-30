@@ -46,6 +46,9 @@ sign-in, data API), media in S3, and a Lambda publisher woken by EventBridge Sch
 - **Group accounts by brand** and publish or schedule one post to all of them; each account gets
   its own status and retry.
 - **Schedule YouTube Shorts** from the composer, after connecting your channel.
+- **Add a cover image to a video** in the composer, or with `cover_upload_id` from Claude. It is
+  sent to Instagram, Facebook, LinkedIn and YouTube. YouTube only accepts it from a phone-verified
+  channel. A cover that a platform refuses is logged and does not stop the post.
 - **Write a week or a month in one sitting.** The planner takes either seven or thirty posts, one
   per day, with a shared default time (10:00 AM by default) and per-day overrides.
 - **Schedule all of them in one click.** Timestamps are computed in your timezone (Asia/Kolkata by
@@ -354,5 +357,6 @@ docs/
 `/api/mcp` is a remote MCP server. Create a key under **Settings, Post from Claude**, then add the
 address as a custom connector with the request header `Authorization: Bearer <key>`, or run
 `claude mcp add --transport http linkflow <app-url>/api/mcp --header "Authorization: Bearer <key>"`.
-A key acts as its owner in the workspace it was made in. To post media, save it as a draft in the
-app first and ask Claude to reuse that draft.
+A key acts as its owner in the workspace it was made in. Claude can upload a file it can read with
+`upload_media`, if it can run commands and reach the media bucket. Otherwise save the file as a draft
+in the app and ask Claude to reuse that draft.

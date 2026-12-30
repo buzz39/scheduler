@@ -49,6 +49,20 @@ function fakeDb() {
 vi.mock("@/lib/backend/server", () => ({ createAdminClient: () => fakeDb(), createClient: vi.fn() }));
 vi.mock("@/lib/backend/config", () => ({ isBackendConfigured: () => true }));
 
+vi.mock("@/lib/storage", () => ({
+  isStorageConfigured: () => true,
+  presignUpload: async (path: string, type: string) => ({
+    url: "https://bucket.test/",
+    fields: { key: path, "Content-Type": type, Policy: "p'q" },
+  }),
+  storedFile: async (path: string) =>
+    path.endsWith(".mp4")
+      ? { type: "video/mp4", size: 1000 }
+      : path.endsWith(".jpg")
+        ? { type: "image/jpeg", size: 1000 }
+        : null,
+}));
+
 const { POST } = await import("@/app/api/mcp/route");
 const { key, hash } = generateApiKey();
 const OTHER_POST = "11111111-1111-4111-8111-111111111111";
@@ -104,7 +118,7 @@ describe("MCP connector", () => {
     expect(start.body.result.serverInfo.name).toBe("linkflow");
     const list = await rpc("tools/list", {});
     expect(list.body.result.tools.map((tool: Row) => tool.name)).toEqual([
-      "list_accounts", "list_posts", "create_post", "schedule_post", "cancel_post",
+      "list_accounts", "list_posts", "upload_media", "create_post", "schedule_post", "cancel_post",
     ]);
   });
 
@@ -144,6 +158,25 @@ describe("MCP connector", () => {
     expect(result.created.map((item: Row) => item.account)).toEqual(["Me"]);
     expect(result.failed.map((item: Row) => item.account)).toEqual(["Channel"]);
     expect(mine()).toMatchObject([{ status: "scheduled", user_id: "u1", social_account_id: "a1" }]);
+  });
+
+  it("uploads a file and attaches it, only for the key's owner", async () => {
+    const link = JSON.parse((await call("upload_media", { mime_type: "video/mp4", size_bytes: 1000 })).text);
+    expect(link.upload_id).toMatch(/^u1\/[0-9a-f-]{36}\.mp4$/);
+    expect(link.command).toContain("-F 'file=@FILE_PATH' 'https://bucket.test/'");
+    expect(link.command).toContain(`'Policy=p'\\''q'`);
+    expect((await call("upload_media", { mime_type: "image/png", size_bytes: 9e6 })).error).toBe(true);
+
+    const args = { content: "Reel", account_ids: ["a2"], when: "draft" };
+    expect((await call("create_post", { ...args, upload_id: link.upload_id.replace("u1", "u2") })).error).toBe(true);
+    expect((await call("create_post", { ...args, upload_id: link.upload_id })).error).toBe(false);
+    expect(tables.post_media.at(-1)).toMatchObject({ storage_path: link.upload_id, mime_type: "video/mp4" });
+
+    const cover = JSON.parse((await call("upload_media", { mime_type: "image/jpeg", size_bytes: 1000 })).text).upload_id;
+    expect((await call("create_post", { ...args, upload_id: link.upload_id, cover_upload_id: cover })).error).toBe(false);
+    expect(tables.post_media.at(-1)).toMatchObject({ cover_path: cover });
+    expect((await call("create_post", { ...args, upload_id: link.upload_id, cover_upload_id: link.upload_id })).error).toBe(true);
+    expect((await call("create_post", { ...args, cover_upload_id: cover })).error).toBe(true);
   });
 
   it("reuses a draft's video", async () => {

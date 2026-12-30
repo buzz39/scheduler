@@ -25,6 +25,7 @@ type MediaRow = {
   post_id: string;
   user_id: string;
   storage_path: string;
+  cover_path: string | null;
   mime_type: string;
   alt_text: string | null;
   size_bytes: number | null;
@@ -60,7 +61,7 @@ export async function hydratePosts(
       : Promise.resolve({ data: [], error: null }),
     backend
       .from("post_media")
-      .select("id, workspace_id, post_id, user_id, storage_path, mime_type, alt_text, size_bytes, created_at")
+      .select("id, workspace_id, post_id, user_id, storage_path, cover_path, mime_type, alt_text, size_bytes, created_at")
       .in("post_id", postIds),
   ]);
 
@@ -109,7 +110,7 @@ export async function signedMediaUrls(
   posts: PostWithRelations[],
 ): Promise<Record<string, string>> {
   const paths = posts
-    .map((post) => post.media?.storage_path)
+    .flatMap((post) => [post.media?.storage_path, post.media?.cover_path])
     .filter((path): path is string => Boolean(path));
   return signedUrls(paths);
 }

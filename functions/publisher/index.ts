@@ -43,6 +43,7 @@ import {
   isRetryableFacebookError,
   publishToFacebookPage,
   refreshFacebookToken,
+  setFacebookReelCover,
 } from "./shared/facebook.ts";
 import {
   EngagementUnavailableError,
@@ -54,6 +55,7 @@ import {
   YouTubePublishError,
   fetchYouTubeEngagement,
   publishYouTubeShort,
+  setYouTubeThumbnail,
   refreshYouTubeToken,
 } from "./shared/youtube.ts";
 import { isMockProviderAccountId } from "./shared/mock.ts";
@@ -114,6 +116,9 @@ const workerId = `lambda-${crypto.randomUUID()}`;
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const FACEBOOK_REFRESH_WINDOW_SECONDS = 3 * 24 * 60 * 60;
 const START_BUDGET_MS = 180_000;
+/** A run is cut off at 300s, so waiting for a cover ends well before that. */
+const COVER_WAIT_MS = 60_000;
+const COVER_DEADLINE_MS = 220_000;
 
 function env(name: string): string {
   return (process.env[name] ?? "").trim();
@@ -261,6 +266,26 @@ async function targetProvider(
   return data?.provider === "instagram" ? "instagram" : "facebook";
 }
 
+async function coverPath(backend: Backend, postId: string): Promise<string | null> {
+  const { data } = await backend
+    .from("post_media")
+    .select("cover_path")
+    .eq("post_id", postId)
+    .maybeSingle<{ cover_path: string | null }>();
+  return data?.cover_path ?? null;
+}
+
+/** A missing cover must not hold back the video. */
+async function loadCover(path: string): Promise<Uint8Array | null> {
+  try {
+    const object = await s3.send(new GetObjectCommand({ Bucket: env("BUCKET_NAME"), Key: path }));
+    return await object.Body!.transformToByteArray();
+  } catch (error) {
+    console.error("Could not load cover", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 /** Instagram downloads the video itself, so it gets a temporary link. */
 async function reelUrl(backend: Backend, postId: string): Promise<string> {
   const { data: media, error } = await backend
@@ -283,6 +308,8 @@ async function publishOne(
   backend: Backend,
   post: PostRow,
   mockModes: { linkedin: boolean; facebook: boolean },
+  /** Nothing optional may still be waiting after this. */
+  deadline: number,
 ): Promise<{ outcome: "published" | "retry" | "failed" | "skipped"; message: string }> {
   if (!post.social_account_id) {
     const message = "No social account is connected to this post.";
@@ -667,7 +694,14 @@ async function publishOne(
   let result: PublishResult;
   let stillProcessing = false;
   let keptPrivate = false;
+  let cover: Uint8Array | null = null;
+  let coverError: string | null = null;
   try {
+    const coverKey = mock ? null : await coverPath(backend, post.id);
+    if (coverKey && provider !== "instagram") {
+      cover = await loadCover(coverKey);
+      if (!cover) coverError = "it could not be loaded from storage.";
+    }
     if (mock) {
       result = buildMockResult(post, provider);
     } else if (provider === "youtube") {
@@ -688,6 +722,11 @@ async function publishOne(
         instagramId: facebookPageId!,
         caption: post.content,
         videoUrl: await reelUrl(backend, post.id),
+        coverUrl: coverKey
+          ? await getSignedUrl(s3, new GetObjectCommand({ Bucket: env("BUCKET_NAME"), Key: coverKey }), {
+              expiresIn: 3600,
+            })
+          : null,
         accessToken,
         graphVersion: env("FACEBOOK_GRAPH_VERSION") || "v23.0",
       });
@@ -718,6 +757,10 @@ async function publishOne(
         apiVersion: env("LINKEDIN_API_VERSION") || "202610",
         image: isVideo ? null : media,
         video: isVideo ? media : null,
+        cover,
+        onCoverError: (reason) => {
+          coverError = reason;
+        },
       });
     }
   } catch (error) {
@@ -853,6 +896,42 @@ async function publishOne(
     isMock: result.isMock,
     metadata: { providerPostUrl: result.providerPostUrl, imageUrn: result.imageUrn },
   });
+
+  // Facebook and YouTube take a cover only once the video exists. Like the
+  // comment below, a failure is noted and the published post stays published.
+  if (cover && !result.isMock && (provider === "youtube" || provider === "facebook")) {
+    try {
+      if (provider === "youtube") {
+        await setYouTubeThumbnail({
+          accessToken,
+          videoId: result.providerPostId,
+          cover,
+          deadline: Math.min(Date.now() + COVER_WAIT_MS, deadline),
+        });
+      } else {
+        await setFacebookReelCover({
+          pageId: facebookPageId!,
+          videoId: result.providerPostId,
+          accessToken,
+          graphVersion: env("FACEBOOK_GRAPH_VERSION") || "v23.0",
+          cover,
+        });
+      }
+    } catch (error) {
+      coverError = error instanceof Error ? error.message : "unknown error";
+    }
+  }
+  if (coverError) {
+    await logAttempt(backend, {
+      post,
+      status: "skipped",
+      message: `Post published, but the cover image could not be set: ${coverError}`,
+      provider,
+      providerPostId: result.providerPostId,
+      errorCode: "cover_failed",
+      isMock: false,
+    });
+  }
 
   // The optional first comment is best-effort: the post is already live, so a
   // comment failure must never flip the post to failed or trigger a re-publish.
@@ -1137,7 +1216,7 @@ async function publishDuePosts(backend: Backend) {
     }
 
     try {
-      const result = await publishOne(backend, post, mockModes);
+      const result = await publishOne(backend, post, mockModes, startedAt + COVER_DEADLINE_MS);
       if (result.outcome === "published") summary.published++;
       else if (result.outcome === "retry") summary.retry++;
       else if (result.outcome === "skipped") summary.skipped++;

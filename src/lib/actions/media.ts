@@ -48,10 +48,12 @@ export async function discardUpload(path: string): Promise<void> {
   const session = await requireSession();
   if (session.demo || !ownPath(session.user.id, path)) return;
   const backend = await createClient();
-  const { count, error } = await backend
-    .from("post_media")
-    .select("id", { count: "exact", head: true })
-    .eq("storage_path", path);
-  if (error || count) return;
+  for (const column of ["storage_path", "cover_path"]) {
+    const { count, error } = await backend
+      .from("post_media")
+      .select("id", { count: "exact", head: true })
+      .eq(column, path);
+    if (error || count) return;
+  }
   await removeObjects([path]);
 }

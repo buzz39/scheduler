@@ -49,6 +49,8 @@ export const savePostSchema = z.object({
   mediaPath: z.string().max(500).optional().nullable(),
   mediaMimeType: z.string().max(100).optional().nullable(),
   mediaAlt: z.string().max(300).optional().nullable(),
+  /** Left out, an existing cover is kept; null removes it. */
+  coverPath: z.string().max(500).optional().nullable(),
   timezone: z.string().min(1),
 });
 

@@ -55,6 +55,7 @@ export type PostMedia = {
   post_id: string;
   user_id: string;
   storage_path: string;
+  cover_path?: string | null;
   mime_type: string;
   alt_text: string | null;
   size_bytes: number | null;

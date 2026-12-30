@@ -27,6 +27,7 @@ import { LinkedInPostPreview } from "@/components/shared/linkedin-preview";
 import { FacebookPostPreview } from "@/components/shared/facebook-preview";
 import { savePost, savePostToTargets } from "@/lib/actions/posts";
 import { uploadMedia } from "@/lib/upload";
+import { toCoverJpeg } from "@/lib/cover";
 import {
   addDaysToDateKey,
   formatInZone,
@@ -61,6 +62,8 @@ export type ComposerInitial = {
   mediaMimeType: string | null;
   mediaAlt: string | null;
   mediaUrl: string | null;
+  coverPath: string | null;
+  coverUrl: string | null;
   duplicateOf: string | null;
 };
 
@@ -113,6 +116,7 @@ export function Composer({
 }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
 
   const firstTarget = targets.find((target) => target.canPublish)?.value ?? "";
@@ -136,6 +140,8 @@ export function Composer({
   const [mediaMimeType, setMediaMimeType] = useState<string | null>(initial.mediaMimeType);
   const [mediaUrl, setMediaUrl] = useState<string | null>(initial.mediaUrl);
   const [uploading, setUploading] = useState(false);
+  const [coverPath, setCoverPath] = useState<string | null>(initial.coverPath);
+  const [coverUrl, setCoverUrl] = useState<string | null>(initial.coverUrl);
   const [error, setError] = useState<string | null>(null);
   const [showComment, setShowComment] = useState(Boolean(initial.firstComment));
 
@@ -196,6 +202,7 @@ export function Composer({
     try {
       const uploaded = await uploadMedia(file);
       setMediaPath(uploaded.path);
+      removeCover();
       setMediaMimeType(file.type);
       setMediaUrl(uploaded.url);
       toast.success(video ? "Video uploaded" : "Image uploaded");
@@ -211,7 +218,33 @@ export function Composer({
     }
   }
 
+  async function handleCover(file: File) {
+    setError(null);
+    if (demo) {
+      setError("Demo mode cannot upload files. Sign in to attach media.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const uploaded = await uploadMedia(await toCoverJpeg(file));
+      setCoverPath(uploaded.path);
+      setCoverUrl(uploaded.url);
+      toast.success("Cover added");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? `Cover failed: ${uploadError.message}` : "Cover failed.");
+    } finally {
+      setUploading(false);
+      if (coverRef.current) coverRef.current.value = "";
+    }
+  }
+
+  function removeCover() {
+    setCoverPath(null);
+    setCoverUrl(null);
+  }
+
   function removeImage() {
+    removeCover();
     setMediaPath(null);
     setMediaMimeType(null);
     setMediaUrl(null);
@@ -260,6 +293,7 @@ export function Composer({
         mediaPath,
         mediaMimeType,
         mediaAlt: altText.trim() || null,
+        coverPath: hasVideo ? coverPath : null,
         timezone,
       };
       if (chosen.length > 1) {
@@ -417,6 +451,47 @@ export function Composer({
                   : "This publishes as a public video post, with the post content as its caption."}{" "}
                 Use a vertical 9:16 video, 3–90 seconds. LinkedIn needs MP4.
               </p>
+            )}
+            {hasVideo && (
+              <div className="mt-3 flex items-center gap-3">
+                {coverUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={coverUrl} alt="Cover" className="h-24 w-14 rounded-md border object-cover" />
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploading}
+                      onClick={() => coverRef.current?.click()}
+                    >
+                      {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
+                      {coverPath ? "Change cover" : "Add cover image"}
+                    </Button>
+                    {coverPath && (
+                      <Button type="button" variant="ghost" size="sm" onClick={removeCover}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-muted-foreground mt-1 text-[11px]">
+                    Vertical 9:16 works best. YouTube needs a phone-verified channel for this.
+                  </p>
+                </div>
+                <input
+                  ref={coverRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Cover image file"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void handleCover(file);
+                  }}
+                />
+              </div>
             )}
             {mediaUrl && !hasVideo && (
               <div className="mt-3 space-y-1.5">
