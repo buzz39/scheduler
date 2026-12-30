@@ -348,3 +348,11 @@ docs/
 - Sign-in is email and password only; social sign-in is not set up.
 - No impression or reach analytics: LINKFLOW syncs likes, comments and shares per published post, but
   not LinkedIn/Facebook impressions, reach or audience demographics.
+
+## Posting from Claude
+
+`/api/mcp` is a remote MCP server. Create a key under **Settings, Post from Claude**, then add the
+address as a custom connector with the request header `Authorization: Bearer <key>`, or run
+`claude mcp add --transport http linkflow <app-url>/api/mcp --header "Authorization: Bearer <key>"`.
+A key acts as its owner in the workspace it was made in. To post media, save it as a draft in the
+app first and ask Claude to reuse that draft.

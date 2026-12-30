@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsForm } from "@/components/settings/settings-form";
 import { MembersCard } from "@/components/settings/members-card";
+import { ClaudeCard } from "@/components/settings/claude-card";
+import { getApiKeys } from "@/lib/data/api-keys";
 import { getSettingsData } from "@/lib/data/settings";
 import { requireSession } from "@/lib/session";
 
@@ -9,7 +11,11 @@ export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const [data, session] = await Promise.all([getSettingsData(), requireSession()]);
+  const [data, session, apiKeys] = await Promise.all([
+    getSettingsData(),
+    requireSession(),
+    getApiKeys(),
+  ]);
 
   return (
     <div>
@@ -31,6 +37,7 @@ export default async function SettingsPage() {
           currentUserId={session.user.id}
           demo={data.demo}
         />
+        {data.workspace.role !== "viewer" && <ClaudeCard keys={apiKeys} timeZone={data.profile.timezone} demo={data.demo} />}
       </div>
     </div>
   );
