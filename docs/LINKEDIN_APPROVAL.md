@@ -86,6 +86,10 @@ to registered legal organisations. Keep the sign-in app as it is, then:
 3. Set `LINKEDIN_PAGES_CLIENT_ID` and `LINKEDIN_PAGES_CLIENT_SECRET` and run `scripts/setup-aws.mjs`.
 4. Choose **Connect LinkedIn Page** on Accounts.
 
+The Pages app is asked for `r_basicprofile rw_organization_admin r_organization_social
+w_organization_social`. A development-tier app can list `rw_organization_admin` without
+`r_organization_admin`, and LinkedIn rejects the whole request if one scope is not listed.
+
 The application also asks for a privacy policy: set `LEGAL_ENTITY_NAME` and
 `PRIVACY_CONTACT_EMAIL` and use `/privacy`.
 
