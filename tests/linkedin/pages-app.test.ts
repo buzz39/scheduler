@@ -40,5 +40,13 @@ describe("LinkedIn Pages app", () => {
     expect(url.searchParams.get("client_id")).toBe("pages-id");
     expect(isPagesAuthorization(url.searchParams.get("scope"))).toBe(true);
     expect(isPagesAuthorization("openid profile email w_member_social")).toBe(false);
+    // What LinkedIn lists for a Community Management app: the read-write admin
+    // scope, without r_organization_admin.
+    expect(url.searchParams.get("scope")?.split(" ")).toEqual([
+      "r_basicprofile",
+      "rw_organization_admin",
+      "r_organization_social",
+      "w_organization_social",
+    ]);
   });
 });

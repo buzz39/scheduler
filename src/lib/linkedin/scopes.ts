@@ -97,7 +97,7 @@ export function hasOrganizationPublishScope(scopes: readonly string[] | null | u
 
 /** What that app is asked for. It has no sign-in product, hence no `openid`. */
 export const LINKEDIN_PAGES_SCOPES =
-  "r_basicprofile r_organization_admin r_organization_social w_organization_social";
+  "r_basicprofile rw_organization_admin r_organization_social w_organization_social";
 
 /** Marks an account connected through the Pages app: it posts to pages only. */
 export const LINKEDIN_PAGES_ACCOUNT_PREFIX = "pages:";
