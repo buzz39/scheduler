@@ -354,5 +354,6 @@ docs/
 `/api/mcp` is a remote MCP server. Create a key under **Settings, Post from Claude**, then add the
 address as a custom connector with the request header `Authorization: Bearer <key>`, or run
 `claude mcp add --transport http linkflow <app-url>/api/mcp --header "Authorization: Bearer <key>"`.
-A key acts as its owner in the workspace it was made in. To post media, save it as a draft in the
-app first and ask Claude to reuse that draft.
+A key acts as its owner in the workspace it was made in. Claude can upload a file it can read with
+`upload_media`, if it can run commands and reach the media bucket. Otherwise save the file as a draft
+in the app and ask Claude to reuse that draft.

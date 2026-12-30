@@ -5,7 +5,13 @@
  * S3 has no row-level security, so callers must check access first: keys are
  * `<uploader id>/<uuid>.<ext>`.
  */
-import { CopyObjectCommand, DeleteObjectsCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 
@@ -30,6 +36,16 @@ export function presignUpload(path: string, mimeType: string, maxBytes: number) 
       ["eq", "$Content-Type", mimeType],
     ],
   });
+}
+
+/** The type of a stored file, or null when there is none at `path`. */
+export async function storedType(path: string): Promise<string | null> {
+  try {
+    const head = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: path }));
+    return head.ContentType ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function signedUrls(paths: string[]): Promise<Record<string, string>> {

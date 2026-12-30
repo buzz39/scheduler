@@ -7,8 +7,17 @@ import type { BackendClient } from "@/lib/backend/server";
 import type { KeyContext } from "@/lib/mcp/keys";
 import { buildTargets } from "@/lib/data/accounts";
 import { memberTargets, type GroupMember } from "@/lib/data/groups";
-import { isVideoOnlyPlatform, platformProblem } from "@/lib/media";
+import {
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  extForMime,
+  isAllowedMime,
+  isVideoMime,
+  isVideoOnlyPlatform,
+  platformProblem,
+} from "@/lib/media";
 import { wakePublisher } from "@/lib/publisher";
+import { isStorageConfigured, presignUpload, storedType } from "@/lib/storage";
 import { decodeTarget, postContentSchema, MAX_FIRST_COMMENT_LENGTH } from "@/lib/validation";
 import type { PostStatus, PublishTargetOption, SocialAccount, SocialPage } from "@/lib/types";
 
@@ -151,6 +160,44 @@ export async function listPosts(
   };
 }
 
+const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+
+/** A one-time link for sending a file from the assistant's computer to storage. */
+export async function createUploadLink(
+  ctx: KeyContext,
+  { mime_type, size_bytes }: { mime_type: string; size_bytes: number },
+) {
+  if (!isStorageConfigured()) throw new ToolError("File storage is not configured.");
+  if (!isAllowedMime(mime_type)) {
+    throw new ToolError("Use a JPEG, PNG or WebP image, or an MP4 or MOV video.");
+  }
+  const maxBytes = isVideoMime(mime_type) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+  if (size_bytes <= 0 || size_bytes > maxBytes) {
+    throw new ToolError(`That file must be at most ${maxBytes / 1024 / 1024} MB.`);
+  }
+  const path = `${ctx.userId}/${crypto.randomUUID()}.${extForMime(mime_type)}`;
+  const { url, fields } = await presignUpload(path, mime_type, maxBytes);
+  const form = Object.entries(fields)
+    .map(([name, value]) => `--form-string ${shellQuote(`${name}=${value}`)}`)
+    .join(" ");
+  return {
+    upload_id: path,
+    command: `curl -sS --fail-with-body ${form} -F 'file=@FILE_PATH' ${shellQuote(url)}`,
+    next: "Replace FILE_PATH with the file's path and run the command within 5 minutes. No output means it worked. Then call create_post with this upload_id.",
+  };
+}
+
+/** Only the key's owner can use what they uploaded. */
+async function uploadedMedia(ctx: KeyContext, uploadId: string) {
+  const [owner, name, ...rest] = uploadId.split("/");
+  const valid = owner === ctx.userId && !rest.length && /^[0-9a-f-]{36}\.[a-z0-9]+$/i.test(name ?? "");
+  const type = valid ? await storedType(uploadId) : null;
+  if (!type || !isAllowedMime(type)) {
+    throw new ToolError("That upload was not found. Call upload_media, then run its command first.");
+  }
+  return { storage_path: uploadId, mime_type: type, alt_text: null };
+}
+
 export type CreatePostInput = {
   content?: string;
   account_ids?: string[];
@@ -158,6 +205,7 @@ export type CreatePostInput = {
   when: string;
   first_comment?: string;
   media_from_post_id?: string;
+  upload_id?: string;
 };
 
 /** One post per account, so each has its own status, retry and link. */
@@ -182,6 +230,10 @@ export async function createPost(db: BackendClient, ctx: KeyContext, input: Crea
 
   let source: { content: string } | null = null;
   let media: { storage_path: string; mime_type: string; alt_text: string | null } | null = null;
+  if (input.upload_id && input.media_from_post_id) {
+    throw new ToolError("Give either upload_id or media_from_post_id, not both.");
+  }
+  if (input.upload_id) media = await uploadedMedia(ctx, input.upload_id);
   if (input.media_from_post_id) {
     assertId(input.media_from_post_id);
     const [post, file] = await Promise.all([
