@@ -6,27 +6,26 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   CalendarClock,
-  Eye,
-  Hash,
   ImagePlus,
   Info,
   Loader2,
+  MessageSquarePlus,
   Save,
   Send,
-  Sparkles,
   Trash2,
   TriangleAlert,
-  UploadCloud,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { TargetSelect } from "@/components/shared/target-select";
+import { TargetChecklist } from "@/components/shared/target-checklist";
+import type { AccountGroup } from "@/lib/data/groups";
 import { LinkedInPostPreview } from "@/components/shared/linkedin-preview";
 import { FacebookPostPreview } from "@/components/shared/facebook-preview";
-import { savePost } from "@/lib/actions/posts";
+import { savePost, savePostToTargets } from "@/lib/actions/posts";
 import { uploadMedia } from "@/lib/upload";
 import {
   addDaysToDateKey,
@@ -45,13 +44,11 @@ import {
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   isAllowedMime,
-  isVideoMime,
+  isVideoMime, isVideoOnlyPlatform, platformProblem,
   reelProblem,
 } from "@/lib/media";
 import type { PostStatus, PublishTargetOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const HASHTAG_SUGGESTIONS = ["#LinkedIn", "#Growth", "#SaaS", "#ContentStrategy", "#Founders"];
 
 export type ComposerInitial = {
   id: string | null;
@@ -101,11 +98,15 @@ function readVideoInfo(file: File) {
 
 export function Composer({
   targets,
+  groups,
+  initialGroup,
   timezone,
   demo,
   initial,
 }: {
   targets: PublishTargetOption[];
+  groups: AccountGroup[];
+  initialGroup: string | null;
   timezone: string;
   demo: boolean;
   initial: ComposerInitial;
@@ -117,7 +118,14 @@ export function Composer({
   const firstTarget = targets.find((target) => target.canPublish)?.value ?? "";
   const [content, setContent] = useState(initial.content);
   const [firstComment, setFirstComment] = useState(initial.firstComment ?? "");
-  const [target, setTarget] = useState(initial.target || firstTarget);
+  // Editing changes one post; a new post can go to several accounts.
+  const [chosen, setChosen] = useState<string[]>(() => {
+    const group = groups.find((item) => item.id === initialGroup);
+    if (group) return group.targets;
+    const first = initial.target || firstTarget;
+    return first ? [first] : [];
+  });
+  const target = chosen[0] ?? "";
   const [when, setWhen] = useState(() =>
     initial.scheduledFor
       ? formatInZone(new Date(initial.scheduledFor), timezone, "yyyy-MM-dd'T'HH:mm")
@@ -129,15 +137,28 @@ export function Composer({
   const [mediaUrl, setMediaUrl] = useState<string | null>(initial.mediaUrl);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showComment, setShowComment] = useState(Boolean(initial.firstComment));
 
   const selected = useMemo(
     () => targets.find((item) => item.value === target) ?? null,
     [targets, target],
   );
   const hasVideo = isVideoMime(mediaMimeType);
+  const problems: Record<string, string> = {};
+  for (const item of targets) {
+    const problem = !item.canPublish
+      ? (item.disabledReason ?? "It can't publish yet.")
+      : platformProblem(item.platform, {
+          content,
+          mediaMimeType: mediaUrl ? mediaMimeType : null,
+          // Left off for these when several accounts are chosen.
+          firstComment: chosen.length > 1 && isVideoOnlyPlatform(item.platform) ? null : firstComment,
+        });
+    if (problem) problems[item.value] = problem;
+  }
+  const sendTo = chosen.filter((value) => !problems[value]);
   const characters = countCharacters(content);
   const overLimit = characters > MAX_POST_LENGTH;
-  const usedPercent = Math.min(100, (characters / MAX_POST_LENGTH) * 100);
   const editable = !initial.status || ["draft", "scheduled", "failed", "cancelled"].includes(initial.status);
 
   useEffect(() => {
@@ -154,7 +175,7 @@ export function Composer({
       return;
     }
     if (file.size > (video ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) {
-      setError(video ? "Videos must be smaller than 50 MB." : "Images must be smaller than 8 MB.");
+      setError(video ? "Videos must be smaller than 200 MB." : "Images must be smaller than 8 MB.");
       return;
     }
     if (video) {
@@ -197,14 +218,6 @@ export function Composer({
     setAltText("");
   }
 
-  function appendHashtag(tag: string) {
-    setContent((value) => {
-      const trimmed = value.replace(/\s+$/, "");
-      if (trimmed.includes(tag)) return value;
-      return `${trimmed}${trimmed ? " " : ""}${tag}`;
-    });
-  }
-
   function submit(mode: "draft" | "schedule" | "now") {
     setError(null);
     if (!content.trim()) {
@@ -216,15 +229,11 @@ export function Composer({
       return;
     }
     if (!target) {
-      setError("Choose a LinkedIn profile/page or a Facebook Page first.");
+      setError("Choose at least one account.");
       return;
     }
-    if (!selected?.canPublish) {
-      setError(selected?.disabledReason ?? "That publishing target can't publish yet.");
-      return;
-    }
-    if (hasVideo && selected.platform !== "facebook") {
-      setError("Video is published as a Facebook Reel. Choose a Facebook Page or remove the video.");
+    if (sendTo.length === 0) {
+      setError(problems[target] ?? "None of the chosen accounts can take this post.");
       return;
     }
 
@@ -243,18 +252,36 @@ export function Composer({
     }
 
     startTransition(async () => {
-      const result = await savePost({
-        id: initial.id ?? undefined,
+      const post = {
         content: content.trim(),
         firstComment: firstComment.trim() || null,
-        target,
         scheduledFor,
         mode,
         mediaPath,
         mediaMimeType,
         mediaAlt: altText.trim() || null,
         timezone,
-      });
+      };
+      if (chosen.length > 1) {
+        const many = await savePostToTargets(post, sendTo);
+        if (!many.ok) {
+          setError(many.error);
+          toast.error(many.error);
+          return;
+        }
+        const { created, failed } = many.data;
+        const skipped = chosen.length - sendTo.length;
+        toast.success(`${mode === "draft" ? "Saved" : mode === "now" ? "Publishing to" : "Scheduled for"} ${created} account${created === 1 ? "" : "s"}`);
+        if (skipped) toast.warning(`${skipped} left out`);
+        for (const item of failed) {
+          const label = targets.find((option) => option.value === item.target)?.label;
+          toast.error(`${label}: ${item.error}`, { duration: 15_000 });
+        }
+        router.push(mode === "schedule" ? "/queue" : "/posts");
+        router.refresh();
+        return;
+      }
+      const result = await savePost({ ...post, id: initial.id ?? undefined, target });
 
       if (!result.ok) {
         setError(result.error);
@@ -293,7 +320,7 @@ export function Composer({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-4">
         {initial.duplicateOf && (
           <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/[0.06] px-3.5 py-2.5 text-[12px] text-primary">
@@ -319,54 +346,23 @@ export function Composer({
         ) : null}
 
         <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label htmlFor="post-content" className="text-[12.5px]">
-              Post content
-            </Label>
-            <span
-              className={cn(
-                "text-[11px] font-medium tabular-nums",
-                overLimit ? "text-destructive" : characters > MAX_POST_LENGTH * 0.9 ? "text-amber-500" : "text-muted-foreground",
-              )}
-            >
-              {characters.toLocaleString()} / {MAX_POST_LENGTH.toLocaleString()}
-            </span>
-          </div>
+          <Label htmlFor="post-content" className="sr-only">
+            Post content
+          </Label>
 
           <Textarea
             id="post-content"
             value={content}
             onChange={(event) => setContent(event.target.value)}
-            placeholder="Share a specific lesson, a surprising result, or a question your audience is already asking…"
-            className="mt-2 min-h-[248px] resize-y border-0 bg-transparent px-0 text-[14px] leading-relaxed shadow-none focus-visible:ring-0"
+            placeholder="What do you want to say?"
+            className="min-h-[140px] resize-y border-0 bg-transparent px-0 text-[16px] leading-relaxed shadow-none focus-visible:ring-0"
             aria-invalid={overLimit}
           />
-
-          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                "h-full rounded-full transition-all duration-300",
-                overLimit ? "bg-destructive" : characters > MAX_POST_LENGTH * 0.9 ? "bg-amber-500" : "brand-gradient",
-              )}
-              style={{ width: `${usedPercent}%` }}
-            />
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-muted-foreground inline-flex items-center gap-1 text-[10.5px] font-medium">
-              <Hash className="size-3" /> Add:
-            </span>
-            {HASHTAG_SUGGESTIONS.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => appendHashtag(tag)}
-                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary"
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
+          {characters > MAX_POST_LENGTH * 0.8 && (
+            <p className={cn("text-right text-[12px] tabular-nums", overLimit ? "text-destructive" : "text-muted-foreground")}>
+              {characters.toLocaleString()} / {MAX_POST_LENGTH.toLocaleString()}
+            </p>
+          )}
 
           <div className="mt-4 border-t border-border/70 pt-4">
             {mediaUrl ? (
@@ -391,7 +387,7 @@ export function Composer({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-6 text-[12px] font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary disabled:opacity-60"
+                className="text-muted-foreground hover:bg-accent -ml-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] disabled:opacity-60"
               >
                 {uploading ? (
                   <>
@@ -399,8 +395,7 @@ export function Composer({
                   </>
                 ) : (
                   <>
-                    <ImagePlus className="size-4" /> Add an image or Reel video
-                    <span className="text-muted-foreground/70">· image up to 8 MB, MP4/MOV up to 50 MB</span>
+                    <ImagePlus className="size-4" /> Add image or video
                   </>
                 )}
               </button>
@@ -417,8 +412,10 @@ export function Composer({
             />
             {hasVideo && (
               <p className="text-muted-foreground mt-2 text-[10.5px] leading-relaxed">
-                This publishes as a public Reel on your Facebook Page, with the post content as its
-                caption. Use a vertical 9:16 video, 3–90 seconds.
+                {selected?.platform === "youtube"
+                  ? "This publishes as a public YouTube Short, not made for kids. The first line is the title and the whole text is the description."
+                  : "This publishes as a public video post, with the post content as its caption."}{" "}
+                Use a vertical 9:16 video, 3–90 seconds. LinkedIn needs MP4.
               </p>
             )}
             {mediaUrl && !hasVideo && (
@@ -437,7 +434,19 @@ export function Composer({
             )}
           </div>
 
-          <div className="mt-4 border-t border-border/70 pt-4">
+          {showComment ? (
+          <div
+            className={cn(
+              "mt-4 border-t border-border/70 pt-4",
+              // Instagram and YouTube have no first comment; keep it visible if text must be removed.
+              !firstComment &&
+                chosen.length > 0 &&
+                targets
+                  .filter((item) => chosen.includes(item.value))
+                  .every((item) => isVideoOnlyPlatform(item.platform)) &&
+                "hidden",
+            )}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="first-comment" className="text-[12.5px]">
                 First comment{" "}
@@ -460,23 +469,57 @@ export function Composer({
               value={firstComment}
               onChange={(event) => setFirstComment(event.target.value)}
               maxLength={MAX_FIRST_COMMENT_LENGTH}
-              placeholder="Post a comment right after this goes live — extra links, hashtags or context. Works on LinkedIn and Facebook."
+              placeholder="Posted as a comment right after. Not on Instagram or YouTube."
               className="mt-2 min-h-[64px] resize-y text-[12.5px]"
             />
-            <p className="text-muted-foreground mt-1.5 text-[10.5px]">
-              LINKFLOW posts this as the first comment after the post is published. If it fails,
-              the post itself stays live.
-            </p>
           </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowComment(true)}
+              className="text-muted-foreground hover:bg-accent mt-1 -ml-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px]"
+            >
+              <MessageSquarePlus className="size-4" /> Add first comment
+            </button>
+          )}
         </div>
 
         <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Publishing as</Label>
-              <TargetSelect targets={targets} value={target} onChange={setTarget} />
-              {selected && !selected.canPublish && selected.disabledReason && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400">{selected.disabledReason}</p>
+              <Label>Post to</Label>
+              {initial.id ? (
+                <TargetSelect targets={targets} value={target} onChange={(value) => setChosen([value])} />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {groups.map((group) => (
+                      <Button
+                        key={group.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setChosen(group.targets)}
+                      >
+                        <Users className="size-3.5" /> {group.name}
+                      </Button>
+                    ))}
+                    {chosen.length > 0 && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setChosen([])}>
+                        Clear
+                      </Button>
+                    )}
+                    <Link href="/groups" className="text-muted-foreground text-[11px] underline">
+                      Manage groups
+                    </Link>
+                  </div>
+                  <TargetChecklist
+                    targets={targets}
+                    selected={chosen}
+                    onChange={setChosen}
+                    problems={problems}
+                  />
+                </>
               )}
             </div>
 
@@ -492,9 +535,7 @@ export function Composer({
                   className="pl-9"
                 />
               </div>
-              <p className="text-muted-foreground text-[10.5px]">
-                Times are in {timezone}. Stored in UTC so daylight-saving changes are handled.
-              </p>
+              <p className="text-muted-foreground text-[12px]">{timezone}</p>
             </div>
           </div>
 
@@ -521,7 +562,7 @@ export function Composer({
                 onClick={() => submit("now")}
                 disabled={pending || uploading || !targets.length}
               >
-                <Send className="size-4" /> Publish now
+                <Send className="size-4" /> Publish now{sendTo.length > 1 ? ` to ${sendTo.length}` : ""}
               </Button>
             )}
             <Button
@@ -530,26 +571,14 @@ export function Composer({
               disabled={pending || uploading || !targets.length}
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : <CalendarClock className="size-4" />}
-              {initial.id ? "Update schedule" : "Schedule post"}
+              {initial.id ? "Update schedule" : sendTo.length > 1 ? `Schedule ${sendTo.length} posts` : "Schedule post"}
             </Button>
           </div>
         </div>
       </div>
 
-      <aside className="space-y-3 xl:sticky xl:top-20 xl:self-start">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase">
-            <Eye className="size-3.5" /> Live preview
-          </span>
-          <Badge variant="outline" className="text-[9.5px]">
-            {selected?.platform === "facebook"
-              ? "Facebook Page"
-              : selected?.targetType === "organization"
-                ? "Company page"
-                : "Personal profile"}
-          </Badge>
-        </div>
-        {selected?.platform === "facebook" ? (
+      <aside className="space-y-3 lg:sticky lg:top-16 lg:self-start">
+        {hasVideo || (selected && selected.platform !== "linkedin") ? (
           <FacebookPostPreview
             content={content}
             authorName={selected?.label ?? "Your Facebook Page"}
@@ -564,29 +593,9 @@ export function Composer({
             authorName={selected?.label ?? "Your LinkedIn profile"}
             authorHeadline={selected?.subtitle ?? "LinkedIn member"}
             authorAvatar={selected?.avatarUrl ?? null}
-            imageUrl={hasVideo ? null : mediaUrl}
+            imageUrl={mediaUrl}
             targetType={selected?.targetType ?? "member"}
           />
-        )}
-        <div className="text-muted-foreground rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-[10.5px] leading-relaxed">
-          <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
-            <Sparkles className="size-3" /> Publishing checklist
-          </span>
-          <ul className="mt-1.5 space-y-1">
-            <li className={content.trim().length > 0 ? "text-emerald-600 dark:text-emerald-400" : ""}>
-              • Post content written
-            </li>
-            <li className={target ? "text-emerald-600 dark:text-emerald-400" : ""}>• Target selected</li>
-            <li className={targets.some((item) => item.canPublish) ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
-              • Permissions verified
-            </li>
-          </ul>
-        </div>
-        {demo && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2.5 text-[11px] text-amber-700 dark:text-amber-300">
-            <UploadCloud className="mt-0.5 size-3.5 shrink-0" />
-            Demo mode is read-only. Sign in to save posts and upload images.
-          </div>
         )}
       </aside>
     </div>

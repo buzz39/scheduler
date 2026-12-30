@@ -1,58 +1,43 @@
-import {
-  CalendarDays,
-  CalendarRange,
-  FileText,
-  LayoutDashboard,
-  LayoutGrid,
-  ListOrdered,
-  PenSquare,
-  Settings,
-  Share2,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarDays, FileText, House, Settings, Share2, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  exact?: boolean;
-  featured?: boolean;
-  badge?: string;
+  /** Screens that live under this item, shown as tabs above them. */
+  tabs?: { href: string; label: string }[];
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/pages", label: "Pages", icon: LayoutGrid },
-  { href: "/composer", label: "Composer", icon: PenSquare },
-  { href: "/planner", label: "7-day planner", icon: CalendarRange, exact: true },
+  { href: "/dashboard", label: "Home", icon: House },
+  { href: "/posts", label: "Posts", icon: FileText },
   {
-    href: "/planner/month",
-    label: "30-day planner",
+    href: "/calendar",
+    label: "Calendar",
     icon: CalendarDays,
-    featured: true,
-    badge: "30d",
+    tabs: [
+      { href: "/calendar", label: "Calendar" },
+      { href: "/queue", label: "Queue" },
+      { href: "/planner", label: "Plan a week" },
+      { href: "/planner/month", label: "Plan a month" },
+    ],
   },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/queue", label: "Queue", icon: ListOrdered },
-  { href: "/posts", label: "All posts", icon: FileText },
-  { href: "/accounts", label: "Accounts", icon: Share2 },
+  {
+    href: "/accounts",
+    label: "Accounts",
+    icon: Share2,
+    tabs: [
+      { href: "/accounts", label: "Connections" },
+      { href: "/groups", label: "Groups" },
+      { href: "/pages", label: "Pages" },
+    ],
+  },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export const SETTINGS_ITEM: NavItem = {
-  href: "/settings",
-  label: "Settings",
-  icon: Settings,
-};
+const within = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(`${href}/`);
 
-export const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  "/dashboard": { title: "Dashboard", subtitle: "Your publishing command center" },
-  "/pages": { title: "Pages", subtitle: "One dashboard for every page" },
-  "/composer": { title: "Composer", subtitle: "Craft a post that sounds like you" },
-  "/planner": { title: "7-day planner", subtitle: "A full week of content, handled" },
-  "/planner/month": { title: "30-day planner", subtitle: "A full month of content, handled" },
-  "/calendar": { title: "Calendar", subtitle: "Every post, mapped in time" },
-  "/queue": { title: "Queue", subtitle: "Your automatic publishing rhythm" },
-  "/posts": { title: "All posts", subtitle: "Drafts, scheduled and published" },
-  "/accounts": { title: "Accounts", subtitle: "LinkedIn and Facebook connections" },
-  "/settings": { title: "Settings", subtitle: "Workspace preferences" },
-};
+export function isActive(item: NavItem, pathname: string) {
+  return (item.tabs ?? [item]).some((entry) => within(pathname, entry.href));
+}

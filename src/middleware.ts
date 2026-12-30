@@ -14,6 +14,7 @@ const PROTECTED_PREFIXES = [
   "/queue",
   "/planner",
   "/accounts",
+  "/groups",
   "/settings",
 ];
 

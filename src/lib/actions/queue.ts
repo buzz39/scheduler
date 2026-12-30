@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/backend/server";
 import { requireSession } from "@/lib/session";
 import { resolveTarget } from "@/lib/data/accounts";
+import { isVideoOnlyPlatform } from "@/lib/media";
 import { wakePublisher } from "@/lib/publisher";
 import { nextQueueSlots } from "@/lib/scheduling/slots";
 import { normalizeTime } from "@/lib/scheduling/timezone";
@@ -56,6 +57,9 @@ export async function addToQueue(input: {
   const { accountId, pageId } = decodeTarget(parsed.data.target);
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
+  if (isVideoOnlyPlatform(target.provider)) {
+    return { ok: false, error: "Schedule video posts for Instagram and YouTube from the composer." };
+  }
 
   const backend = await createClient();
   const workspaceId = session.workspace.id;

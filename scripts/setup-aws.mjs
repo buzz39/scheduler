@@ -7,7 +7,8 @@
  * Needs the AWS CLI (with `amplifygen3`), signed in. Safe to run again. Secrets
  * are generated on the first run, never printed, and kept by CloudFormation and
  * the app's secret variables afterwards. LINKEDIN_CLIENT_ID/SECRET and
- * FACEBOOK_APP_ID/SECRET are picked up from the shell when set.
+ * FACEBOOK_APP_ID/SECRET and
+ * INSTAGRAM_ENABLED are picked up from the shell when set.
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -108,11 +109,18 @@ try {
     ["LINKEDIN_CLIENT_SECRET", "LinkedInClientSecret", true],
     ["FACEBOOK_APP_ID", "FacebookAppId", false],
     ["FACEBOOK_APP_SECRET", "FacebookAppSecret", true],
+    ["YOUTUBE_CLIENT_ID", "YouTubeClientId", false],
+    ["YOUTUBE_CLIENT_SECRET", "YouTubeClientSecret", true],
   ]) {
     const value = process.env[name]?.trim();
     if (!value) continue;
     parameters[parameter] = value;
     setVar(name, value, secret);
+  }
+
+  // Read by the app only: it decides what the Facebook connect asks for.
+  if (process.env.INSTAGRAM_ENABLED?.trim()) {
+    setVar("INSTAGRAM_ENABLED", process.env.INSTAGRAM_ENABLED.trim());
   }
 
   console.log(`Deploying ${stack}`);

@@ -7,10 +7,12 @@ import {
   isFacebookConfigured,
   isFacebookMockMode,
   isBackendConfigured,
+  isInstagramEnabled,
 } from "@/lib/env";
 import {
   buildFacebookAuthorizationUrl,
   getFacebookRedirectUri,
+  instagramPageRows,
 } from "@/lib/facebook/oauth";
 import {
   buildMockFacebookAccount,
@@ -117,6 +119,22 @@ export async function GET(request: NextRequest) {
       );
       if (pageError) {
         throw new Error(`The mock Facebook Page could not be saved: ${pageError.message}`);
+      }
+
+      if (isInstagramEnabled()) {
+        const linked = { id: `mockig-${account.id.slice(0, 8)}`, username: "mock.instagram", picture: null };
+        const { error: instagramError } = await admin.from("social_pages").upsert(
+          instagramPageRows([{ ...page, instagram: linked }], {
+            workspaceId,
+            userId: user.id,
+            accountId: account.id,
+            scopes,
+          }),
+          { onConflict: "workspace_id,provider,provider_page_id" },
+        );
+        if (instagramError) {
+          throw new Error(`The mock Instagram account could not be saved: ${instagramError.message}`);
+        }
       }
 
       const params = new URLSearchParams({

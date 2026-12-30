@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Settings } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsForm } from "@/components/settings/settings-form";
 import { MembersCard } from "@/components/settings/members-card";
@@ -15,14 +14,7 @@ export default async function SettingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <Settings className="size-3.5" />
-            Workspace preferences
-          </>
-        }
         title="Settings"
-        description="Your profile, publishing defaults, appearance and queue controls. Everything here applies to the whole workspace."
       />
       <div className="space-y-4">
         <SettingsForm

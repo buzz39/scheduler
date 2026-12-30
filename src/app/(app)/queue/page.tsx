@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ListOrdered } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueueView } from "@/components/queue/queue-view";
 import { getQueueData } from "@/lib/data/queue";
@@ -13,14 +12,7 @@ export default async function QueuePage() {
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <ListOrdered className="size-3.5" />
-            {data.settings.timezone}
-          </>
-        }
-        title="Your automatic publishing rhythm"
-        description="A live queue of everything left to publish. New posts take the next open slot, and pausing never loses your place."
+        title="Queue"
       />
       <QueueView data={data} />
     </div>

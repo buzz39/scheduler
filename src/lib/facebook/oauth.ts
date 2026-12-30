@@ -3,6 +3,7 @@ import {
   getFacebookGraphVersion,
   getFacebookLoginConfigId,
   getFacebookScopes,
+  isInstagramEnabled,
 } from "@/lib/env";
 
 /**
@@ -49,6 +50,8 @@ export type FacebookPage = {
   picture: string | null;
   tasks: string[];
   canPublish: boolean;
+  /** The Instagram professional account linked to this Page, when enabled. */
+  instagram?: { id: string; username: string; picture: string | null } | null;
 };
 
 function graphUrl(path: string) {
@@ -310,8 +313,11 @@ export async function fetchFacebookPages(accessToken: string): Promise<{
   complete: boolean;
 }> {
   const pages: FacebookPage[] = [];
+  const instagramFields = isInstagramEnabled()
+    ? ",instagram_business_account{id,username,profile_picture_url}"
+    : "";
   let nextUrl: string | null = graphUrl(
-    `me/accounts?fields=id,name,link,category,tasks,picture{url}&limit=100&access_token=${encodeURIComponent(accessToken)}`,
+    `me/accounts?fields=id,name,link,category,tasks,picture{url}${instagramFields}&limit=100&access_token=${encodeURIComponent(accessToken)}`,
   );
   let requests = 0;
 
@@ -348,6 +354,11 @@ export async function fetchFacebookPages(accessToken: string): Promise<{
         category?: string;
         tasks?: string[];
         picture?: { data?: { url?: string } };
+        instagram_business_account?: {
+          id?: string;
+          username?: string;
+          profile_picture_url?: string;
+        };
       }>;
       paging?: { next?: string };
     };
@@ -364,6 +375,13 @@ export async function fetchFacebookPages(accessToken: string): Promise<{
         picture: item.picture?.data?.url ?? null,
         tasks,
         canPublish: canPublishToPage(tasks),
+        instagram: item.instagram_business_account?.id
+          ? {
+              id: item.instagram_business_account.id,
+              username: item.instagram_business_account.username ?? item.name,
+              picture: item.instagram_business_account.profile_picture_url ?? null,
+            }
+          : null,
       });
     }
 
@@ -378,4 +396,32 @@ export async function fetchFacebookPages(accessToken: string): Promise<{
         : null,
     complete: true,
   };
+}
+
+/** social_pages rows for the Instagram accounts linked to the member's Pages. */
+export function instagramPageRows(
+  pages: FacebookPage[],
+  owner: { workspaceId: string; userId: string; accountId: string; scopes: string[] },
+) {
+  const granted = owner.scopes.includes("instagram_content_publish");
+  return pages.flatMap((page) =>
+    page.instagram
+      ? [
+          {
+            workspace_id: owner.workspaceId,
+            user_id: owner.userId,
+            social_account_id: owner.accountId,
+            provider: "instagram",
+            provider_page_id: page.instagram.id,
+            name: `@${page.instagram.username}`,
+            vanity_name: page.instagram.username,
+            logo_url: page.instagram.picture,
+            page_type: "instagram_business",
+            role: page.tasks.join(", "),
+            can_publish: page.canPublish && granted,
+            status: "active",
+          },
+        ]
+      : [],
+  );
 }

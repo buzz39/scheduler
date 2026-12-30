@@ -11,11 +11,12 @@ import { resolveTarget } from "@/lib/data/accounts";
 import {
   MAX_POST_LENGTH,
   decodeTarget,
+  groupTargetsSchema,
   savePostSchema,
   scheduleWeekSchema,
   type SavePostInput,
 } from "@/lib/validation";
-import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, isVideoMime } from "@/lib/media";
+import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, platformProblem, isVideoOnlyPlatform } from "@/lib/media";
 import type { ActionResult, Post, PostStatus } from "@/lib/types";
 
 const DEMO_ERROR =
@@ -23,9 +24,18 @@ const DEMO_ERROR =
 
 const EDITABLE_STATUSES: PostStatus[] = ["draft", "scheduled", "failed", "cancelled"];
 
-/** Only called for a path read from a row the caller could reach. */
+/**
+ * Only called for a path read from a row the caller could reach, after that row
+ * is gone. Posts published to a group share one upload, so it stays while any
+ * post still uses it.
+ */
 async function removeStorageObject(path: string | null | undefined) {
   if (!path) return;
+  const { count, error } = await createAdminClient()
+    .from("post_media")
+    .select("id", { count: "exact", head: true })
+    .eq("storage_path", path);
+  if (error || count) return;
   await removeObjects([path]);
 }
 
@@ -121,10 +131,14 @@ export async function savePost(
     if (!data.mediaMimeType || !isAllowedMime(data.mediaMimeType)) {
       return { ok: false, error: "Attach a JPEG, PNG or WebP image, or an MP4 or MOV video." };
     }
-    if (isVideoMime(data.mediaMimeType) && target.provider !== "facebook") {
-      return { ok: false, error: "Video is published as a Facebook Reel. Choose a Facebook Page." };
-    }
   }
+
+  const platformError = platformProblem(target.provider, {
+    content: data.content,
+    mediaMimeType: data.mediaPath ? data.mediaMimeType : null,
+    firstComment: data.firstComment,
+  });
+  if (platformError) return { ok: false, error: platformError };
 
   if (data.id) {
     const { data: existing } = await backend
@@ -177,8 +191,8 @@ export async function savePost(
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path && oldMedia.storage_path !== data.mediaPath) {
-        await removeStorageObject(oldMedia.storage_path);
         await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
+        await removeStorageObject(oldMedia.storage_path);
       }
       const { error: mediaError } = await backend.from("post_media").upsert(
         {
@@ -202,8 +216,8 @@ export async function savePost(
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path) {
-        await removeStorageObject(oldMedia.storage_path);
         await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
+        await removeStorageObject(oldMedia.storage_path);
       }
     }
 
@@ -265,6 +279,40 @@ export async function savePost(
   };
 }
 
+/**
+ * One post per target, so each account has its own status, retry and link. A
+ * target that cannot take the post is reported without holding back the rest.
+ */
+export async function savePostToTargets(
+  input: Omit<SavePostInput, "id" | "target">,
+  targets: string[],
+): Promise<ActionResult<{ created: number; failed: { target: string; error: string }[] }>> {
+  const session = await requireSession();
+  if (session.demo) return { ok: false, error: DEMO_ERROR };
+  const list = groupTargetsSchema.safeParse(targets);
+  if (!list.success) return { ok: false, error: "Choose up to 30 accounts." };
+
+  const failed: { target: string; error: string }[] = [];
+  let created = 0;
+  for (const target of new Set(list.data)) {
+    const { accountId, pageId } = decodeTarget(target);
+    const resolved = await resolveTarget(session.workspace.id, accountId, pageId);
+    const result = await savePost({
+      ...input,
+      id: undefined,
+      target,
+      // Instagram and YouTube have no first comment; the others still get it.
+      firstComment:
+        resolved.ok && isVideoOnlyPlatform(resolved.provider) ? null : input.firstComment,
+    });
+    if (result.ok) created++;
+    else failed.push({ target, error: result.error });
+  }
+
+  if (!created) return { ok: false, error: failed[0]?.error ?? "Choose at least one account." };
+  return { ok: true, data: { created, failed } };
+}
+
 export async function scheduleWeek(
   input: z.infer<typeof scheduleWeekSchema>,
 ): Promise<ActionResult<{ ids: string[]; scheduleId: string }>> {
@@ -283,6 +331,9 @@ export async function scheduleWeek(
   const { accountId, pageId } = decodeTarget(data.target);
   const target = await resolveTarget(session.workspace.id, accountId, pageId);
   if (!target.ok) return { ok: false, error: target.error };
+  if (isVideoOnlyPlatform(target.provider)) {
+    return { ok: false, error: "Schedule video posts for Instagram and YouTube from the composer." };
+  }
 
   const backend = await createClient();
   const workspaceId = session.workspace.id;

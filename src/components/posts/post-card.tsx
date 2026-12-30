@@ -54,6 +54,8 @@ import { cn, formatNumber, initials, truncate } from "@/lib/utils";
 
 function TargetLine({ post }: { post: PostWithRelations }) {
   const isOrg = post.target_type === "organization";
+  const isInstagram = post.page?.provider === "instagram";
+  const isYouTube = post.account?.provider === "youtube";
   const isFacebook = post.account?.provider === "facebook";
   const name = isOrg ? post.page?.name : post.account?.display_name;
   const avatar = isOrg ? post.page?.logo_url : post.account?.avatar_url;
@@ -64,23 +66,24 @@ function TargetLine({ post }: { post: PostWithRelations }) {
         <AvatarFallback
           className={cn(
             "rounded-md text-[9px] font-bold",
-            isFacebook
+            isYouTube
+              ? "bg-[#ff0000] text-white"
+              : isInstagram
+              ? "bg-[#c13584] text-white"
+              : isFacebook
               ? "bg-[#1877f2] text-white"
               : isOrg
-                ? "bg-violet-500/15 text-violet-600 dark:text-violet-300"
-                : "brand-gradient text-white",
+                ? "bg-accent"
+                : "bg-accent",
           )}
         >
-          {isFacebook ? "f" : isOrg ? "in" : initials(name)}
+          {isYouTube ? "yt" : isInstagram ? "ig" : isFacebook ? "f" : isOrg ? "in" : initials(name)}
         </AvatarFallback>
       </Avatar>
       <span className="truncate text-[11.5px] font-medium">{name ?? "Publishing target"}</span>
-      <Badge
-        variant={isFacebook ? "default" : "violet"}
-        className="shrink-0 px-1.5 py-0 text-[9px]"
-      >
-        {isFacebook ? "Facebook" : "Page"}
-      </Badge>
+      <span className="text-muted-foreground shrink-0 text-[11.5px]">
+        {isYouTube ? "YouTube" : isInstagram ? "Instagram" : isFacebook ? "Facebook" : isOrg ? "Page" : "LinkedIn"}
+      </span>
     </div>
   );
 }
@@ -142,12 +145,19 @@ export function PostCard({
     : post.scheduled_for
       ? "Scheduled for"
       : "Created";
-  const providerLabel = post.account?.provider === "facebook" ? "Facebook" : "LinkedIn";
+  const providerLabel =
+    post.account?.provider === "youtube"
+      ? "YouTube"
+      : post.page?.provider === "instagram"
+      ? "Instagram"
+      : post.account?.provider === "facebook"
+        ? "Facebook"
+        : "LinkedIn";
 
   return (
     <article
       className={cn(
-        "group relative rounded-2xl border border-border/80 bg-card shadow-card transition-all duration-200 hover:border-primary/20",
+        "group border-border bg-card relative rounded-md border",
         variant === "card" ? "p-4 sm:p-5" : "p-3.5",
         className,
       )}
@@ -221,7 +231,7 @@ export function PostCard({
       <p
         className={cn(
           "mt-3 whitespace-pre-wrap break-words text-foreground/90",
-          variant === "card" ? "line-clamp-4 text-[12.5px] leading-relaxed" : "line-clamp-2 text-[12px] leading-snug",
+          variant === "card" ? "line-clamp-4 text-[14px] leading-relaxed" : "line-clamp-2 text-[13.5px] leading-snug",
         )}
       >
         {post.content}

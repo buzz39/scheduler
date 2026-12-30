@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Clock3,
   Facebook,
+  Instagram,
   LayoutGrid,
   Linkedin,
   MessageCircle,
@@ -45,7 +46,8 @@ function PageCard({
   timezone: string;
 }) {
   const isFacebook = target.provider === "facebook";
-  const PlatformIcon = isFacebook ? Facebook : Linkedin;
+  const isInstagram = target.provider === "instagram";
+  const PlatformIcon = isInstagram ? Instagram : isFacebook ? Facebook : Linkedin;
   const role = formatRole(page.role);
 
   return (
@@ -66,13 +68,17 @@ function PageCard({
             <p className="truncate text-[13.5px] font-semibold">{target.label}</p>
             <PlatformIcon
               className={
-                isFacebook ? "size-3 shrink-0 text-[#1877f2]" : "size-3 shrink-0 text-[#0a66c2]"
+                isInstagram
+                  ? "size-3 shrink-0 text-[#c13584]"
+                  : isFacebook
+                    ? "size-3 shrink-0 text-[#1877f2]"
+                    : "size-3 shrink-0 text-[#0a66c2]"
               }
             />
           </div>
           <p className="text-muted-foreground mt-0.5 truncate text-[11px]">
             {role ? `${role} · ` : ""}
-            {isFacebook ? "Facebook Page" : "LinkedIn company page"}
+            {isInstagram ? "Instagram account" : isFacebook ? "Facebook Page" : "LinkedIn company page"}
           </p>
           <div className="mt-1.5 flex items-center gap-1.5">
             {target.canPublish ? (
@@ -86,7 +92,7 @@ function PageCard({
             )}
             {page.vanity_name && (
               <span className="text-muted-foreground truncate text-[10px]">
-                {isFacebook ? "facebook.com/" : "linkedin.com/company/"}
+                {isInstagram ? "instagram.com/" : isFacebook ? "facebook.com/" : "linkedin.com/company/"}
                 {page.vanity_name}
               </span>
             )}
@@ -175,14 +181,7 @@ export default async function PagesPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={
-          <>
-            <LayoutGrid className="size-3.5" />
-            {items.length} {items.length === 1 ? "page" : "pages"}
-          </>
-        }
-        title="One dashboard per page"
-        description="Every Facebook Page and LinkedIn company page with its own numbers: posts published, posts waiting in the queue, failures and lifetime likes, comments and shares."
+        title="Pages"
         actions={
           <>
             <Button asChild variant="outline">

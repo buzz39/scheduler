@@ -33,15 +33,6 @@ import { formatInZone } from "@/lib/scheduling/timezone";
 
 export const dynamic = "force-dynamic";
 
-function formatRole(role: string | null) {
-  if (!role) return null;
-  return role
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
 export default async function PageDetail({
   params,
 }: {
@@ -51,7 +42,7 @@ export default async function PageDetail({
   const summaryData = await getPageSummary(id);
   if (!summaryData) notFound();
 
-  const { page, account, summary, demo } = summaryData;
+  const { page, summary, demo } = summaryData;
   const target = encodeTarget(page.social_account_id, page.id);
   const [data, postsData] = await Promise.all([
     getDashboardData({ target }),
@@ -60,10 +51,12 @@ export default async function PageDetail({
 
   const timezone = data.timezone;
   const isFacebook = page.provider === "facebook";
-  const platform = isFacebook ? "Facebook" : "LinkedIn";
-  const role = formatRole(page.role);
+  const isInstagram = page.provider === "instagram";
+  const platform = isInstagram ? "Instagram" : isFacebook ? "Facebook" : "LinkedIn";
   const profileUrl = page.vanity_name
-    ? isFacebook
+    ? isInstagram
+      ? `https://www.instagram.com/${page.vanity_name}`
+      : isFacebook
       ? `https://www.facebook.com/${page.vanity_name}`
       : `https://www.linkedin.com/company/${page.vanity_name}`
     : null;
@@ -85,20 +78,7 @@ export default async function PageDetail({
           </Link>
         </Button>
         <PageHeader
-          eyebrow={
-            <>
-              {isFacebook ? "Facebook Page" : "LinkedIn company page"}
-              {role ? ` · ${role}` : ""}
-            </>
-          }
           title={page.name}
-          description={
-            <>
-              {account ? `Connected through ${account.display_name}. ` : ""}
-              Only posts scheduled for this page are counted here. Engagement refreshes about every
-              15 minutes.
-            </>
-          }
           actions={
             <>
               <TargetAvatar

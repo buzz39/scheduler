@@ -8,7 +8,7 @@ export type PostStatus =
 
 export type TargetType = "member" | "organization";
 
-export type SocialProvider = "linkedin" | "facebook";
+export type SocialProvider = "linkedin" | "facebook" | "instagram" | "youtube";
 
 export type AccountStatus = "connected" | "needs_reconnect" | "disconnected";
 
@@ -76,6 +76,7 @@ export type PostWithRelations = Post & {
     name: string;
     logo_url: string | null;
     provider_page_id: string;
+    provider?: SocialProvider;
   } | null;
 };
 
