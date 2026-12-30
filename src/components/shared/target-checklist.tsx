@@ -24,9 +24,17 @@ export function TargetChecklist({
   /** Why a ticked target will be left out, by target value. */
   problems?: Record<string, string>;
 }) {
+  const platforms = (["facebook", "instagram", "youtube", "linkedin"] as const)
+    .map((platform) => ({ platform, items: targets.filter((t) => t.platform === platform) }))
+    .filter((group) => group.items.length > 0);
+
   return (
-    <ul className="max-h-72 space-y-1 overflow-y-auto">
-      {targets.map((target) => {
+    <div className="max-h-[32rem] space-y-3 overflow-y-auto">
+      {platforms.map(({ platform, items }) => (
+        <fieldset key={platform}>
+          <legend className="mb-1 text-[13px] font-semibold">{NAMES[platform]}</legend>
+          <ul className="space-y-1">
+      {items.map((target) => {
         const checked = selected.includes(target.value);
         const problem = checked ? problems[target.value] : undefined;
         return (
@@ -65,13 +73,18 @@ export function TargetChecklist({
                 >
                   {problem
                     ? `Left out: ${problem}`
-                    : `${NAMES[target.platform]} · ${target.canPublish ? target.subtitle : target.disabledReason}`}
+                    : target.canPublish
+                      ? target.subtitle
+                      : target.disabledReason}
                 </span>
               </span>
             </label>
           </li>
         );
       })}
-    </ul>
+          </ul>
+        </fieldset>
+      ))}
+    </div>
   );
 }

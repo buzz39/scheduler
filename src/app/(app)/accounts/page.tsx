@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock3,
   Facebook,
+  Instagram,
   Youtube,
   FlaskConical,
   KeyRound,
@@ -191,14 +192,10 @@ function PageRow({ page, summary }: { page: SocialPage; summary?: TargetSummary 
             </Badge>
           )}
         </div>
-        <p className="text-muted-foreground mt-0.5 text-[10.5px]">
-          {formatRole(page.role)}
+        <p className="text-muted-foreground mt-0.5 truncate text-[10.5px]">
+          {isInstagram || isFacebook ? "" : `${formatRole(page.role)} · `}
           {page.vanity_name
-            ? isInstagram
-              ? ` · instagram.com/${page.vanity_name}`
-              : isFacebook
-              ? ` · facebook.com/${page.vanity_name}`
-              : ` · linkedin.com/company/${page.vanity_name}`
+            ? `${isInstagram ? "instagram.com/" : isFacebook ? "facebook.com/" : "linkedin.com/company/"}${page.vanity_name}`
             : ""}
         </p>
         {summary && (
@@ -248,9 +245,6 @@ function YouTubeCard({ account, demo }: { account: SocialAccount; demo: boolean 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <CardTitle className="truncate">{account.display_name}</CardTitle>
-              <Badge variant="outline" className="gap-1">
-                <Youtube className="size-2.5" /> YouTube
-              </Badge>
               <Badge variant={status.variant}>{status.label}</Badge>
             </div>
             <CardDescription>Publishes Shorts from the composer.</CardDescription>
@@ -263,6 +257,34 @@ function YouTubeCard({ account, demo }: { account: SocialAccount; demo: boolean 
         />
       </CardHeader>
     </Card>
+  );
+}
+
+function PlatformSection({
+  icon: Icon,
+  title,
+  count,
+  empty,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  count: number;
+  empty: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="pt-4">
+      <h2 className="border-border mb-3 flex items-center gap-2 border-b pb-2 text-[17px] font-semibold">
+        <Icon className="size-4" /> {title}
+        <span className="text-muted-foreground text-[13px] font-normal tabular-nums">{count}</span>
+      </h2>
+      {count === 0 ? (
+        <p className="text-muted-foreground text-[13.5px]">{empty}</p>
+      ) : (
+        <div className="space-y-3">{children}</div>
+      )}
+    </section>
   );
 }
 
@@ -280,8 +302,10 @@ function AccountCard({
   organizationScopesConfigured: boolean;
 }) {
   const status = STATUS[account.status];
-  const accountPages = pages.filter((page) => page.social_account_id === account.id);
-  const instagramCount = accountPages.filter((page) => page.provider === "instagram").length;
+  // Instagram has its own section, so a Facebook login lists only its Pages here.
+  const accountPages = pages.filter(
+    (page) => page.social_account_id === account.id && page.provider !== "instagram",
+  );
   const scopes = new Set(account.scopes ?? []);
   const isFacebook = account.provider === "facebook";
   const mockAccount = isFacebook
@@ -302,21 +326,15 @@ function AccountCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <CardTitle className="truncate">{account.display_name}</CardTitle>
-              <Badge variant={isFacebook ? "default" : "outline"} className="gap-1">
-                {isFacebook ? <Facebook className="size-2.5" /> : <Linkedin className="size-2.5" />}
-                {platform}
-              </Badge>
               <Badge variant={status.variant}>{status.label}</Badge>
               {mockAccount && <Badge variant="outline">Mock</Badge>}
             </div>
             <CardDescription className="truncate">
               {mockAccount
                 ? `Simulated account — no real ${platform} token`
-                : `${account.email ?? (isLinkedInPagesAccount(account.provider_account_id) ? "Company pages only" : `${platform} member`)} · ${accountPages.length - instagramCount} ${
+                : `${account.email ?? (isLinkedInPagesAccount(account.provider_account_id) ? "Company pages only" : `${platform} login`)} · ${accountPages.length} ${
                     isFacebook ? "Page" : "company page"
-                  }${accountPages.length - instagramCount === 1 ? "" : "s"}${
-                    instagramCount ? ` · ${instagramCount} Instagram` : ""
-                  }`}
+                  }${accountPages.length === 1 ? "" : "s"}`}
             </CardDescription>
           </div>
         </div>
@@ -610,6 +628,9 @@ export default async function AccountsPage({
     hasOrganizationPublishScope(requestedSplit.organization) &&
     hasOrganizationAdminScope(requestedSplit.organization);
   const youtubeConfigured = isYouTubeConfigured();
+  const accountsOn = (provider: SocialAccount["provider"]) =>
+    overview.accounts.filter((account) => account.provider === provider);
+  const instagramPages = overview.pages.filter((page) => page.provider === "instagram");
   const linkedinAccounts = overview.accounts.filter((account) => account.provider === "linkedin");
   const linkedinPages = overview.pages.filter((page) => page.provider === "linkedin");
 
@@ -701,22 +722,6 @@ export default async function AccountsPage({
           </div>
         )}
 
-        {!session.demo && !isLinkedInPagesConfigured() && (
-          <details className="text-[13.5px]">
-            <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
-              Posting to a LinkedIn company page
-            </summary>
-            <div className="mt-3">
-          <CompanyPageChecklist
-            organizationScopesConfigured={organizationScopesConfigured}
-            accounts={linkedinAccounts}
-            pages={linkedinPages}
-            hasConnectedAccount={linkedinAccounts.length > 0}
-          />
-            </div>
-          </details>
-        )}
-
         {overview.accounts.length === 0 ? (
           <EmptyState
             icon={Facebook}
@@ -734,27 +739,85 @@ export default async function AccountsPage({
             }
           />
         ) : (
-          <div className="space-y-4">
-            {overview.accounts
-              .filter((account) => account.provider === "youtube")
-              .map((account) => (
+          <div className="space-y-6">
+            <PlatformSection
+              icon={Facebook}
+              title="Facebook"
+              count={accountsOn("facebook").length}
+              empty="No Facebook login connected."
+            >
+              {accountsOn("facebook").map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  pages={overview.pages}
+                  summaries={summaries}
+                  demo={session.demo}
+                  organizationScopesConfigured={organizationScopesConfigured}
+                />
+              ))}
+            </PlatformSection>
+
+            <PlatformSection
+              icon={Instagram}
+              title="Instagram"
+              count={instagramPages.length}
+              empty="Connect Facebook and select a Page that has an Instagram professional account."
+            >
+              <p className="text-muted-foreground text-[13px]">Connected through Facebook.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {instagramPages.map((page) => (
+                  <PageRow key={page.id} page={page} summary={summaries[page.id]} />
+                ))}
+              </div>
+            </PlatformSection>
+
+            <PlatformSection
+              icon={Youtube}
+              title="YouTube"
+              count={accountsOn("youtube").length}
+              empty="No YouTube channel connected."
+            >
+              {accountsOn("youtube").map((account) => (
                 <YouTubeCard key={account.id} account={account} demo={session.demo} />
               ))}
-            {overview.accounts
-              .filter((account) => account.provider !== "youtube")
-              .map((account) => (
-              <AccountCard
-                key={account.id}
-                account={account}
-                pages={overview.pages}
-                summaries={summaries}
-                demo={session.demo}
-                organizationScopesConfigured={organizationScopesConfigured}
-              />
-            ))}
+            </PlatformSection>
+
+            <PlatformSection
+              icon={Linkedin}
+              title="LinkedIn"
+              count={accountsOn("linkedin").length}
+              empty="No LinkedIn account connected."
+            >
+              {accountsOn("linkedin").map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  pages={overview.pages}
+                  summaries={summaries}
+                  demo={session.demo}
+                  organizationScopesConfigured={organizationScopesConfigured}
+                />
+              ))}
+              {!session.demo && !isLinkedInPagesConfigured() && (
+                <details className="text-[13.5px]">
+                  <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
+                    Posting to a LinkedIn company page
+                  </summary>
+                  <div className="mt-3">
+                <CompanyPageChecklist
+                  organizationScopesConfigured={organizationScopesConfigured}
+                  accounts={linkedinAccounts}
+                  pages={linkedinPages}
+                  hasConnectedAccount={linkedinAccounts.length > 0}
+                />
+                  </div>
+                </details>
+              )}
+
+            </PlatformSection>
           </div>
         )}
-
       </div>
     </div>
   );
