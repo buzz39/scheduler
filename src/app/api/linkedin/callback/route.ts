@@ -9,6 +9,7 @@ import {
 import {
   LinkedInOAuthError,
   exchangeCodeForToken,
+  fetchLinkedInPagesMember,
   fetchLinkedInProfile,
   fetchOrganizationAccess,
   getLinkedInRedirectUri,
@@ -18,6 +19,7 @@ import {
 import {
   hasOrganizationAdminScope,
   hasOrganizationPublishScope,
+  isPagesAuthorization,
   isScopeRejection,
   shouldRetryWithoutOrganizationScopes,
   splitRequestedScopes,
@@ -45,6 +47,22 @@ export async function GET(request: NextRequest) {
 
   if (oauthError) {
     if (isScopeRejection(oauthError)) {
+      if (state && isTokenKeyConfigured()) {
+        const { data: pagesAttempt } = await createAdminClient()
+          .from("oauth_states")
+          .select("scopes")
+          .eq("state", state)
+          .eq("provider", "linkedin")
+          .maybeSingle();
+        // No personal-only fallback: that would sign in with the other app.
+        if (isPagesAuthorization(pagesAttempt?.scopes)) {
+          return failure(
+            origin,
+            "LinkedIn has not approved the Community Management API for your Pages app yet. Connect again once it is approved.",
+          );
+        }
+      }
+
       // Organization scopes are gated behind Community Management API approval.
       // When this attempt asked for them, retry once with personal scopes so
       // sign-in and personal posting keep working while LinkedIn reviews the
@@ -136,8 +154,12 @@ export async function GET(request: NextRequest) {
     // Use the same redirect URI that was sent in the authorization request.
     // LinkedIn rejects the token exchange if the two differ by even a slash.
     const redirectUri = getLinkedInRedirectUri(origin);
-    const token = await exchangeCodeForToken(code, redirectUri);
-    const profile = await fetchLinkedInProfile(token.access_token);
+    const app = isPagesAuthorization(stateRow.scopes) ? "pages" : "main";
+    const token = await exchangeCodeForToken(code, redirectUri, app);
+    const profile =
+      app === "pages"
+        ? await fetchLinkedInPagesMember(token.access_token)
+        : await fetchLinkedInProfile(token.access_token);
 
     // LinkedIn normally echoes the granted scopes. If a response omits them,
     // fall back to the scopes this attempt actually requested (which may be the

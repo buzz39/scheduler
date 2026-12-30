@@ -35,9 +35,11 @@ import {
   isYouTubeConfigured,
   isFacebookMockMode,
   isLinkedInConfigured,
+  isLinkedInPagesConfigured,
   isLinkedInMockMode,
 } from "@/lib/env";
 import {
+  isLinkedInPagesAccount,
   hasOrganizationAdminScope,
   hasOrganizationPublishScope,
   splitRequestedScopes,
@@ -310,7 +312,7 @@ function AccountCard({
             <CardDescription className="truncate">
               {mockAccount
                 ? `Simulated account — no real ${platform} token`
-                : `${account.email ?? `${platform} member`} · ${accountPages.length - instagramCount} ${
+                : `${account.email ?? (isLinkedInPagesAccount(account.provider_account_id) ? "Company pages only" : `${platform} member`)} · ${accountPages.length - instagramCount} ${
                     isFacebook ? "Page" : "company page"
                   }${accountPages.length - instagramCount === 1 ? "" : "s"}${
                     instagramCount ? ` · ${instagramCount} Instagram` : ""
@@ -624,6 +626,13 @@ export default async function AccountsPage({
               mock={facebookMock}
               size="sm"
             />
+            {isLinkedInPagesConfigured() && !session.demo && (
+              <Button asChild variant="secondary" size="sm">
+                <a href="/api/linkedin/pages/connect">
+                  <Linkedin className="size-4" /> Connect LinkedIn Page
+                </a>
+              </Button>
+            )}
             {youtubeConfigured && !session.demo && (
               <Button asChild variant="secondary" size="sm">
                 <a href="/api/youtube/connect">
@@ -692,7 +701,7 @@ export default async function AccountsPage({
           </div>
         )}
 
-        {!session.demo && (
+        {!session.demo && !isLinkedInPagesConfigured() && (
           <details className="text-[13.5px]">
             <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
               Posting to a LinkedIn company page

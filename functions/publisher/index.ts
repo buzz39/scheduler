@@ -36,6 +36,7 @@ import {
   tokenNeedsRefresh,
   type PublishResult,
 } from "./shared/linkedin.ts";
+import { isLinkedInPagesAccount } from "../../src/lib/linkedin/scopes";
 import {
   FacebookPublishError,
   commentOnFacebookPost,
@@ -603,8 +604,12 @@ async function publishOne(
           p_scopes: tokens.scopes,
         });
       } else {
-        const clientId = env("LINKEDIN_CLIENT_ID");
-        const clientSecret = env("LINKEDIN_CLIENT_SECRET");
+        // A refresh token only works with the app that issued it.
+        const linkedInApp = isLinkedInPagesAccount(accountRow.provider_account_id)
+          ? "LINKEDIN_PAGES"
+          : "LINKEDIN";
+        const clientId = env(`${linkedInApp}_CLIENT_ID`);
+        const clientSecret = env(`${linkedInApp}_CLIENT_SECRET`);
         if (!refreshToken || !clientId || !clientSecret) {
           throw new Error(
             "The LinkedIn access token expired and cannot be refreshed. Reconnect your LinkedIn account.",

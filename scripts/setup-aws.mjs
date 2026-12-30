@@ -107,6 +107,8 @@ try {
   for (const [name, parameter, secret] of [
     ["LINKEDIN_CLIENT_ID", "LinkedInClientId", false],
     ["LINKEDIN_CLIENT_SECRET", "LinkedInClientSecret", true],
+    ["LINKEDIN_PAGES_CLIENT_ID", "LinkedInPagesClientId", false],
+    ["LINKEDIN_PAGES_CLIENT_SECRET", "LinkedInPagesClientSecret", true],
     ["FACEBOOK_APP_ID", "FacebookAppId", false],
     ["FACEBOOK_APP_SECRET", "FacebookAppSecret", true],
     ["YOUTUBE_CLIENT_ID", "YouTubeClientId", false],
@@ -121,6 +123,12 @@ try {
   // Read by the app only: it decides what the Facebook connect asks for.
   if (process.env.INSTAGRAM_ENABLED?.trim()) {
     setVar("INSTAGRAM_ENABLED", process.env.INSTAGRAM_ENABLED.trim());
+  }
+
+  // Shown on /privacy, which stays hidden until both of the first two are set.
+  for (const name of ["LEGAL_ENTITY_NAME", "PRIVACY_CONTACT_EMAIL", "LEGAL_ADDRESS"]) {
+    const value = process.env[name]?.trim();
+    if (value) setVar(name, value);
   }
 
   console.log(`Deploying ${stack}`);
