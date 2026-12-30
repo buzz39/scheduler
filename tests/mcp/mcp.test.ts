@@ -126,6 +126,19 @@ describe("MCP connector", () => {
     expect(tables.posts[0].status).toBe("draft");
   });
 
+  it("reports no problem for a Page that can publish", async () => {
+    tables.social_accounts.push({ id: "a3", workspace_id: "w1", provider: "facebook", provider_account_id: "f", display_name: "Login", status: "connected", scopes: [] });
+    tables.social_pages = [
+      { id: "p1", workspace_id: "w1", social_account_id: "a3", provider: "facebook", name: "Shop", can_publish: true },
+      { id: "p2", workspace_id: "w1", social_account_id: "a3", provider: "instagram", name: "@shop", can_publish: true },
+      { id: "p3", workspace_id: "w1", social_account_id: "a3", provider: "instagram", name: "@locked", can_publish: false },
+    ];
+    const { accounts } = JSON.parse((await call("list_accounts")).text);
+    const problems = Object.fromEntries(accounts.map((item: Row) => [item.name, item.problem ?? null]));
+    expect(problems).toMatchObject({ Shop: null, "@shop": null });
+    expect(problems["@locked"]).toContain("Instagram");
+  });
+
   it("publishes to a group and reports the account that cannot take it", async () => {
     const result = JSON.parse((await call("create_post", { content: "Launch", group: "roovoo", when: "now" })).text);
     expect(result.created.map((item: Row) => item.account)).toEqual(["Me"]);

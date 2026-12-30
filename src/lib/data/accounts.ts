@@ -131,8 +131,9 @@ export function buildTargets(
           : `Company page${page.role ? ` · ${formatRole(page.role)}` : ""}`,
         avatarUrl: page.logo_url,
         canPublish: ready,
-        disabledReason:
-          account.status !== "connected"
+        disabledReason: ready
+          ? undefined
+          : account.status !== "connected"
             ? `Reconnect this ${isFacebook ? "Facebook" : "LinkedIn"} account.`
             : isInstagram
               ? "Grant Instagram publishing when you reconnect Facebook."
@@ -141,7 +142,7 @@ export function buildTargets(
               : !orgScope
                 ? "LinkedIn has not granted w_organization_social."
                 : !adminScope
-                  ? "LinkedIn has not granted r_organization_admin."
+                  ? "LinkedIn has not granted a company page admin permission."
                   : !page.can_publish
                     ? "Your LinkedIn member needs a Super Admin or Content Admin role on this page."
                     : undefined,
