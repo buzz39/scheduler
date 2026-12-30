@@ -28,6 +28,13 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ''
+  LinkedInPagesClientId:
+    Type: String
+    Default: ''
+  LinkedInPagesClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
   FacebookAppId:
     Type: String
     Default: ''
@@ -83,6 +90,8 @@ Resources:
           LINKFLOW_ENV: !Ref EnvironmentName
           LINKEDIN_CLIENT_ID: !Ref LinkedInClientId
           LINKEDIN_CLIENT_SECRET: !Ref LinkedInClientSecret
+          LINKEDIN_PAGES_CLIENT_ID: !Ref LinkedInPagesClientId
+          LINKEDIN_PAGES_CLIENT_SECRET: !Ref LinkedInPagesClientSecret
           FACEBOOK_APP_ID: !Ref FacebookAppId
           FACEBOOK_APP_SECRET: !Ref FacebookAppSecret
           YOUTUBE_CLIENT_ID: !Ref YouTubeClientId

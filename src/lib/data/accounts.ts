@@ -5,6 +5,7 @@ import {
   hasOrganizationAdminScope,
   hasOrganizationPublishScope,
   hasScope,
+  isLinkedInPagesAccount,
   LINKEDIN_MEMBER_SCOPE,
 } from "@/lib/linkedin/scopes";
 import { encodeTarget } from "@/lib/validation";
@@ -83,7 +84,7 @@ export function buildTargets(
       });
     }
 
-    if (account.provider === "linkedin") {
+    if (account.provider === "linkedin" && !isLinkedInPagesAccount(account.provider_account_id)) {
       const memberScope = hasScope(account.scopes, LINKEDIN_MEMBER_SCOPE);
       targets.push({
         value: encodeTarget(account.id),

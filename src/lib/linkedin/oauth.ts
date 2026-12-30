@@ -7,6 +7,7 @@ import {
 import {
   hasOrganizationAdminScope,
   hasOrganizationPublishScope,
+  LINKEDIN_PAGES_ACCOUNT_PREFIX,
 } from "@/lib/linkedin/scopes";
 
 export const LINKEDIN_AUTH_URL = "https://www.linkedin.com/oauth/v2/authorization";
@@ -160,12 +161,24 @@ export function generateState() {
  */
 export const LINKEDIN_SUPPORTS_PKCE = false;
 
+/** The main app signs members in; the optional Pages app only manages pages. */
+export type LinkedInApp = "main" | "pages";
+
+function appCredentials(app: LinkedInApp) {
+  const prefix = app === "pages" ? "LINKEDIN_PAGES" : "LINKEDIN";
+  return {
+    clientId: process.env[`${prefix}_CLIENT_ID`]?.trim(),
+    clientSecret: process.env[`${prefix}_CLIENT_SECRET`]?.trim(),
+  };
+}
+
 export function buildAuthorizationUrl(
   state: string,
   redirectUri: string = getLinkedInRedirectUri(),
   scopes: string = getLinkedInScopes(),
+  app: LinkedInApp = "main",
 ) {
-  const clientId = process.env.LINKEDIN_CLIENT_ID?.trim();
+  const { clientId } = appCredentials(app);
   if (!clientId) {
     throw new LinkedInOAuthError("LINKEDIN_CLIENT_ID is not configured.", "not_configured");
   }
@@ -209,6 +222,7 @@ export async function probeAuthorizationRequest(options: {
   redirectUri?: string;
   /** Scope string to probe. Defaults to the configured LINKEDIN_SCOPES. */
   scopes?: string;
+  app?: LinkedInApp;
   timeoutMs?: number;
 } = {}): Promise<AuthorizationProbeResult> {
   let authorizationUrl: string;
@@ -217,6 +231,7 @@ export async function probeAuthorizationRequest(options: {
       generateState(),
       options.redirectUri ?? getLinkedInRedirectUri(),
       options.scopes ?? getLinkedInScopes(),
+      options.app,
     );
   } catch (error) {
     return {
@@ -294,9 +309,9 @@ export async function probeAuthorizationRequest(options: {
 export async function exchangeCodeForToken(
   code: string,
   redirectUri: string = getLinkedInRedirectUri(),
+  app: LinkedInApp = "main",
 ) {
-  const clientId = process.env.LINKEDIN_CLIENT_ID?.trim();
-  const clientSecret = process.env.LINKEDIN_CLIENT_SECRET?.trim();
+  const { clientId, clientSecret } = appCredentials(app);
   if (!clientId || !clientSecret) {
     throw new LinkedInOAuthError(
       "LinkedIn OAuth credentials are not configured on the server.",
@@ -421,6 +436,36 @@ export async function fetchLinkedInProfile(accessToken: string): Promise<LinkedI
     name: json.name ?? null,
     picture: json.picture ?? null,
     email: json.email ?? null,
+  };
+}
+
+/**
+ * Who connected the Pages app. It has no OpenID product, so `/v2/userinfo` is
+ * unavailable; `r_basicprofile` answers `/v2/me` instead.
+ */
+export async function fetchLinkedInPagesMember(accessToken: string): Promise<LinkedInProfile> {
+  const response = await fetch("https://api.linkedin.com/v2/me", {
+    headers: { Authorization: `Bearer ${accessToken}`, "X-Restli-Protocol-Version": "2.0.0" },
+    cache: "no-store",
+  });
+  const json = response.ok
+    ? ((await response.json()) as {
+        id?: string;
+        localizedFirstName?: string;
+        localizedLastName?: string;
+      })
+    : null;
+  if (!json?.id) {
+    throw new LinkedInOAuthError(
+      "Could not load your LinkedIn profile from the Pages app. Check that LinkedIn has approved the Community Management API.",
+      "profile_fetch_failed",
+    );
+  }
+  return {
+    sub: `${LINKEDIN_PAGES_ACCOUNT_PREFIX}${json.id}`,
+    name: [json.localizedFirstName, json.localizedLastName].filter(Boolean).join(" ") || null,
+    picture: null,
+    email: null,
   };
 }
 

@@ -89,3 +89,24 @@ export function hasOrganizationAdminScope(scopes: readonly string[] | null | und
 export function hasOrganizationPublishScope(scopes: readonly string[] | null | undefined) {
   return hasScope(scopes, LINKEDIN_ORG_PUBLISH_SCOPE);
 }
+
+// ---------------------------------------------------------------------------
+// The separate Pages app. LinkedIn only grants the Community Management API to
+// an app with no other product, so company pages can have their own app.
+// ---------------------------------------------------------------------------
+
+/** What that app is asked for. It has no sign-in product, hence no `openid`. */
+export const LINKEDIN_PAGES_SCOPES =
+  "r_basicprofile r_organization_admin r_organization_social w_organization_social";
+
+/** Marks an account connected through the Pages app: it posts to pages only. */
+export const LINKEDIN_PAGES_ACCOUNT_PREFIX = "pages:";
+
+export function isLinkedInPagesAccount(providerAccountId: string | null | undefined) {
+  return Boolean(providerAccountId?.startsWith(LINKEDIN_PAGES_ACCOUNT_PREFIX));
+}
+
+/** True when an authorization attempt was made against the Pages app. */
+export function isPagesAuthorization(requestedScopes: string | null | undefined) {
+  return Boolean(requestedScopes?.split(/\s+/).includes("r_basicprofile"));
+}

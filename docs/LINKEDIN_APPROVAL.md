@@ -76,6 +76,19 @@ first still avoids the extra round trip, so either configuration is safe.
 `rw_organization_admin` is accepted as a replacement for `r_organization_admin` when LinkedIn grants
 the read/write admin scope.
 
+### A separate app for company pages
+
+LinkedIn only offers the Community Management API to an app that has no other product, and only
+to registered legal organisations. Keep the sign-in app as it is, then:
+
+1. Create a second app linked to your company page, with a name that contains neither "Linked" nor "In".
+2. Add the same redirect URL, and request **Community Management API** (development tier).
+3. Set `LINKEDIN_PAGES_CLIENT_ID` and `LINKEDIN_PAGES_CLIENT_SECRET` and run `scripts/setup-aws.mjs`.
+4. Choose **Connect LinkedIn Page** on Accounts.
+
+The application also asks for a privacy policy: set `LEGAL_ENTITY_NAME` and
+`PRIVACY_CONTACT_EMAIL` and use `/privacy`.
+
 ## 4. What each scope is used for
 
 | Scope | Used by | Notes |

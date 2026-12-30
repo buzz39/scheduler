@@ -15,6 +15,13 @@ export function isLinkedInConfigured() {
   );
 }
 
+export function isLinkedInPagesConfigured() {
+  return Boolean(
+    process.env.LINKEDIN_PAGES_CLIENT_ID?.trim() &&
+      process.env.LINKEDIN_PAGES_CLIENT_SECRET?.trim(),
+  );
+}
+
 export function isFacebookConfigured() {
   return Boolean(
     process.env.FACEBOOK_APP_ID?.trim() &&
