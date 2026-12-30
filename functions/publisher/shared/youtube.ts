@@ -199,6 +199,59 @@ export async function publishYouTubeShort(input: {
   };
 }
 
+const THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
+const PROCESSING_POLL_MS = 5_000;
+
+/**
+ * Sets a Short's cover. YouTube only takes one once the video has been
+ * processed, so this waits until `deadline` for that. Custom covers also need a
+ * phone-verified channel.
+ */
+export async function setYouTubeThumbnail(input: {
+  accessToken: string;
+  videoId: string;
+  cover: Uint8Array;
+  deadline: number;
+  fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<void> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const auth = { Authorization: `Bearer ${input.accessToken}` };
+
+  while (Date.now() < input.deadline) {
+    const response = await fetchImpl(
+      `${API_URL}/videos?${new URLSearchParams({ part: "processingDetails", id: input.videoId })}`,
+      { headers: auth, signal: AbortSignal.timeout(10_000) },
+    );
+    const json = (await response.json().catch(() => ({}))) as {
+      items?: Array<{ processingDetails?: { processingStatus?: string } }>;
+    };
+    const status = json.items?.[0]?.processingDetails?.processingStatus;
+    if (!response.ok || status !== "processing") break;
+    await sleep(PROCESSING_POLL_MS);
+  }
+
+  const response = await fetchImpl(
+    `${THUMBNAIL_URL}?${new URLSearchParams({ videoId: input.videoId, uploadType: "media" })}`,
+    {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "image/jpeg" },
+      body: input.cover as unknown as BodyInit,
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!response.ok) {
+    throw new YouTubePublishError(
+      "invalid_content",
+      response.status === 403
+        ? "Custom covers need a phone-verified channel (youtube.com/verify)."
+        : "YouTube did not accept the cover. It may still have been processing the video.",
+      { httpStatus: response.status, details: (await response.text()).slice(0, 500) },
+    );
+  }
+}
+
 export async function refreshYouTubeToken(input: {
   refreshToken: string;
   clientId: string;

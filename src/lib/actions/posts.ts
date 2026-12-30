@@ -16,7 +16,7 @@ import {
   scheduleWeekSchema,
   type SavePostInput,
 } from "@/lib/validation";
-import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, platformProblem, isVideoOnlyPlatform } from "@/lib/media";
+import { IMAGE_MIME_TYPES, extForMime, isAllowedMime, isVideoMime, platformProblem, isVideoOnlyPlatform } from "@/lib/media";
 import type { ActionResult, Post, PostStatus } from "@/lib/types";
 
 const DEMO_ERROR =
@@ -31,11 +31,14 @@ const EDITABLE_STATUSES: PostStatus[] = ["draft", "scheduled", "failed", "cancel
  */
 async function removeStorageObject(path: string | null | undefined) {
   if (!path) return;
-  const { count, error } = await createAdminClient()
-    .from("post_media")
-    .select("id", { count: "exact", head: true })
-    .eq("storage_path", path);
-  if (error || count) return;
+  const admin = createAdminClient();
+  for (const column of ["storage_path", "cover_path"]) {
+    const { count, error } = await admin
+      .from("post_media")
+      .select("id", { count: "exact", head: true })
+      .eq(column, path);
+    if (error || count) return;
+  }
   await removeObjects([path]);
 }
 
@@ -51,13 +54,16 @@ async function canUseMediaPath(
   path: string,
 ) {
   if (path.startsWith(`${userId}/`)) return true;
-  const { data } = await backend
-    .from("post_media")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("storage_path", path)
-    .maybeSingle();
-  return Boolean(data);
+  for (const column of ["storage_path", "cover_path"]) {
+    const { data } = await backend
+      .from("post_media")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq(column, path)
+      .limit(1);
+    if (data?.length) return true;
+  }
+  return false;
 }
 
 function revalidateWorkspace() {
@@ -133,6 +139,14 @@ export async function savePost(
     }
   }
 
+  // undefined leaves an existing cover alone.
+  const coverPath = isVideoMime(data.mediaMimeType) ? data.coverPath : data.coverPath && null;
+  if (coverPath) {
+    if (!coverPath.endsWith(".jpg") || !(await canUseMediaPath(backend, workspaceId, session.user.id, coverPath))) {
+      return { ok: false, error: "That cover image can't be used." };
+    }
+  }
+
   const platformError = platformProblem(target.provider, {
     content: data.content,
     mediaMimeType: data.mediaPath ? data.mediaMimeType : null,
@@ -186,13 +200,14 @@ export async function savePost(
     if (data.mediaPath) {
       const { data: oldMedia } = await backend
         .from("post_media")
-        .select("storage_path")
+        .select("storage_path, cover_path")
         .eq("post_id", data.id)
         .eq("workspace_id", workspaceId)
         .maybeSingle();
-      if (oldMedia?.storage_path && oldMedia.storage_path !== data.mediaPath) {
+      const replaced = Boolean(oldMedia?.storage_path && oldMedia.storage_path !== data.mediaPath);
+      if (replaced) {
         await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
-        await removeStorageObject(oldMedia.storage_path);
+        await removeStorageObject(oldMedia!.storage_path);
       }
       const { error: mediaError } = await backend.from("post_media").upsert(
         {
@@ -202,22 +217,28 @@ export async function savePost(
           storage_path: data.mediaPath,
           mime_type: data.mediaMimeType!,
           alt_text: data.mediaAlt?.slice(0, 300) || null,
+          ...(coverPath !== undefined ? { cover_path: coverPath } : {}),
         },
         { onConflict: "post_id" },
       );
       if (mediaError) return { ok: false, error: `Could not attach the image: ${mediaError.message}` };
+      const oldCover = oldMedia?.cover_path;
+      if (oldCover && (replaced ? oldCover !== coverPath : coverPath !== undefined && oldCover !== coverPath)) {
+        await removeStorageObject(oldCover);
+      }
     } else {
       // The image was removed in the composer (or never existed): clear both
       // the row and the stored object instead of leaving an orphan behind.
       const { data: oldMedia } = await backend
         .from("post_media")
-        .select("storage_path")
+        .select("storage_path, cover_path")
         .eq("post_id", data.id)
         .eq("workspace_id", workspaceId)
         .maybeSingle();
       if (oldMedia?.storage_path) {
         await backend.from("post_media").delete().eq("post_id", data.id).eq("workspace_id", workspaceId);
         await removeStorageObject(oldMedia.storage_path);
+        await removeStorageObject(oldMedia.cover_path);
       }
     }
 
@@ -258,6 +279,7 @@ export async function savePost(
       storage_path: data.mediaPath,
       mime_type: data.mediaMimeType!,
       alt_text: data.mediaAlt?.slice(0, 300) || null,
+      cover_path: coverPath ?? null,
     });
     if (mediaError) {
       await backend.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
@@ -615,7 +637,7 @@ export async function deletePost(postId: string): Promise<ActionResult> {
   const backend = await createClient();
   const { data: media } = await backend
     .from("post_media")
-    .select("storage_path")
+    .select("storage_path, cover_path")
     .eq("post_id", postId)
     .eq("workspace_id", session.workspace.id)
     .maybeSingle();
@@ -628,6 +650,7 @@ export async function deletePost(postId: string): Promise<ActionResult> {
 
   if (error) return { ok: false, error: `Could not delete: ${error.message}` };
   if (media?.storage_path) await removeStorageObject(media.storage_path);
+  await removeStorageObject(media?.cover_path);
   revalidateWorkspace();
   return { ok: true, message: "Post deleted" };
 }
@@ -648,7 +671,7 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
 
   const { data: media } = await backend
     .from("post_media")
-    .select("storage_path, mime_type, alt_text")
+    .select("storage_path, cover_path, mime_type, alt_text")
     .eq("post_id", source.id)
     .maybeSingle();
 
@@ -679,6 +702,12 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
       await backend.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
       return { ok: false, error: `Could not copy the attached media: ${copyError.message}` };
     }
+    let newCover: string | null = null;
+    if (media.cover_path) {
+      newCover = `${session.user.id}/${crypto.randomUUID()}.jpg`;
+      // The copy still works without its cover.
+      await copyObject(media.cover_path, newCover).catch(() => (newCover = null));
+    }
     const { error: mediaInsertError } = await backend.from("post_media").insert({
       workspace_id: workspaceId,
       post_id: created.id,
@@ -686,9 +715,10 @@ export async function duplicatePost(postId: string): Promise<ActionResult<{ id: 
       storage_path: newPath,
       mime_type: media.mime_type,
       alt_text: media.alt_text,
+      cover_path: newCover,
     });
     if (mediaInsertError) {
-      await removeObjects([newPath]);
+      await removeObjects(newCover ? [newPath, newCover] : [newPath]);
       await backend.from("posts").delete().eq("id", created.id).eq("workspace_id", workspaceId);
       return { ok: false, error: `Could not copy the attached image: ${mediaInsertError.message}` };
     }

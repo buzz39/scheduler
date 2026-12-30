@@ -38,11 +38,11 @@ export function presignUpload(path: string, mimeType: string, maxBytes: number) 
   });
 }
 
-/** The type of a stored file, or null when there is none at `path`. */
-export async function storedType(path: string): Promise<string | null> {
+/** The type and size of a stored file, or null when there is none at `path`. */
+export async function storedFile(path: string): Promise<{ type: string; size: number } | null> {
   try {
     const head = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: path }));
-    return head.ContentType ?? null;
+    return { type: head.ContentType ?? "", size: head.ContentLength ?? 0 };
   } catch {
     return null;
   }

@@ -55,7 +55,12 @@ vi.mock("@/lib/storage", () => ({
     url: "https://bucket.test/",
     fields: { key: path, "Content-Type": type, Policy: "p'q" },
   }),
-  storedType: async (path: string) => (path.endsWith(".mp4") ? "video/mp4" : null),
+  storedFile: async (path: string) =>
+    path.endsWith(".mp4")
+      ? { type: "video/mp4", size: 1000 }
+      : path.endsWith(".jpg")
+        ? { type: "image/jpeg", size: 1000 }
+        : null,
 }));
 
 const { POST } = await import("@/app/api/mcp/route");
@@ -166,6 +171,12 @@ describe("MCP connector", () => {
     expect((await call("create_post", { ...args, upload_id: link.upload_id.replace("u1", "u2") })).error).toBe(true);
     expect((await call("create_post", { ...args, upload_id: link.upload_id })).error).toBe(false);
     expect(tables.post_media.at(-1)).toMatchObject({ storage_path: link.upload_id, mime_type: "video/mp4" });
+
+    const cover = JSON.parse((await call("upload_media", { mime_type: "image/jpeg", size_bytes: 1000 })).text).upload_id;
+    expect((await call("create_post", { ...args, upload_id: link.upload_id, cover_upload_id: cover })).error).toBe(false);
+    expect(tables.post_media.at(-1)).toMatchObject({ cover_path: cover });
+    expect((await call("create_post", { ...args, upload_id: link.upload_id, cover_upload_id: link.upload_id })).error).toBe(true);
+    expect((await call("create_post", { ...args, cover_upload_id: cover })).error).toBe(true);
   });
 
   it("reuses a draft's video", async () => {

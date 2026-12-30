@@ -28,6 +28,9 @@ export type PublishInput = {
   image?: PublishImage | null;
   /** MP4 only. Takes the place of an image. */
   video?: { bytes: Uint8Array; mimeType: string } | null;
+  /** JPEG cover for `video`. Failing to set it does not stop the post. */
+  cover?: Uint8Array | null;
+  onCoverError?: (reason: string) => void;
   /** Test hook: pause between video status checks. */
   sleep?: (ms: number) => Promise<void>;
   fetchImpl?: typeof fetch;
@@ -345,7 +348,7 @@ async function uploadVideo(input: PublishInput, authorUrn: string): Promise<stri
         owner: authorUrn,
         fileSizeBytes: bytes.byteLength,
         uploadCaptions: false,
-        uploadThumbnail: false,
+        uploadThumbnail: Boolean(input.cover),
       },
     }),
     "video initializeUpload",
@@ -354,6 +357,7 @@ async function uploadVideo(input: PublishInput, authorUrn: string): Promise<stri
     value?: {
       video?: string;
       uploadToken?: string;
+      thumbnailUploadUrl?: string;
       uploadInstructions?: Array<{ uploadUrl: string; firstByte: number; lastByte: number }>;
     };
   };
@@ -376,6 +380,21 @@ async function uploadVideo(input: PublishInput, authorUrn: string): Promise<stri
     const etag = response.headers.get("etag");
     if (!etag) throw failed("LinkedIn did not confirm the video upload. LINKFLOW will retry.");
     uploadedPartIds.push(etag);
+  }
+
+  if (input.cover) {
+    try {
+      if (!value.thumbnailUploadUrl) throw new Error("LinkedIn offered no place for it.");
+      const response = await fetchImpl(value.thumbnailUploadUrl, {
+        method: "PUT",
+        headers: { "media-type-family": "STILLIMAGE", "Content-Type": "application/octet-stream" },
+        body: input.cover as unknown as BodyInit,
+        signal: AbortSignal.timeout(VIDEO_PART_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      input.onCoverError?.(error instanceof Error ? error.message : "upload failed");
+    }
   }
 
   await ensureOk(

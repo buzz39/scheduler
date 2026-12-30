@@ -33,7 +33,7 @@ export function createMcpServer(db: BackendClient, ctx: KeyContext) {
     { name: "linkflow", version: "1.0.0" },
     {
       instructions:
-        "LINKFLOW publishes to the person's connected social accounts. Publishing is public and cannot be undone here: before using \"now\" or a time, show the exact text and the accounts and get a yes. To post an image or video file you can read and can run commands on, call upload_media, run the command it returns, then pass upload_id to create_post. If you cannot, or the upload is blocked, the person saves a draft with the file in the LINKFLOW app and you pass its id as media_from_post_id. Instagram and YouTube need a video. A separate cover image cannot be set.",
+        "LINKFLOW publishes to the person's connected social accounts. Publishing is public and cannot be undone here: before using \"now\" or a time, show the exact text and the accounts and get a yes. To post an image or video file you can read and can run commands on, call upload_media, run the command it returns, then pass upload_id to create_post. If you cannot, or the upload is blocked, the person saves a draft with the file in the LINKFLOW app and you pass its id as media_from_post_id. Instagram and YouTube need a video. For a video cover, upload a JPEG (at most 2 MB) the same way and pass it as cover_upload_id.",
     },
   );
 
@@ -86,6 +86,7 @@ export function createMcpServer(db: BackendClient, ctx: KeyContext) {
         first_comment: z.string().optional(),
         media_from_post_id: z.string().optional().describe("Reuse the image or video of this post."),
         upload_id: z.string().optional().describe("A file sent with upload_media."),
+        cover_upload_id: z.string().optional().describe("A JPEG sent with upload_media, used as the video's cover."),
       },
       annotations: { destructiveHint: true, openWorldHint: true },
     },

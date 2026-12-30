@@ -8,6 +8,7 @@ import type { KeyContext } from "@/lib/mcp/keys";
 import { buildTargets } from "@/lib/data/accounts";
 import { memberTargets, type GroupMember } from "@/lib/data/groups";
 import {
+  MAX_COVER_BYTES,
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   extForMime,
@@ -17,7 +18,7 @@ import {
   platformProblem,
 } from "@/lib/media";
 import { wakePublisher } from "@/lib/publisher";
-import { isStorageConfigured, presignUpload, storedType } from "@/lib/storage";
+import { isStorageConfigured, presignUpload, storedFile } from "@/lib/storage";
 import { decodeTarget, postContentSchema, MAX_FIRST_COMMENT_LENGTH } from "@/lib/validation";
 import type { PostStatus, PublishTargetOption, SocialAccount, SocialPage } from "@/lib/types";
 
@@ -191,11 +192,17 @@ export async function createUploadLink(
 async function uploadedMedia(ctx: KeyContext, uploadId: string) {
   const [owner, name, ...rest] = uploadId.split("/");
   const valid = owner === ctx.userId && !rest.length && /^[0-9a-f-]{36}\.[a-z0-9]+$/i.test(name ?? "");
-  const type = valid ? await storedType(uploadId) : null;
-  if (!type || !isAllowedMime(type)) {
+  const file = valid ? await storedFile(uploadId) : null;
+  if (!file || !isAllowedMime(file.type)) {
     throw new ToolError("That upload was not found. Call upload_media, then run its command first.");
   }
-  return { storage_path: uploadId, mime_type: type, alt_text: null };
+  return {
+    storage_path: uploadId,
+    cover_path: null as string | null,
+    mime_type: file.type,
+    alt_text: null,
+    size: file.size,
+  };
 }
 
 export type CreatePostInput = {
@@ -206,6 +213,7 @@ export type CreatePostInput = {
   first_comment?: string;
   media_from_post_id?: string;
   upload_id?: string;
+  cover_upload_id?: string;
 };
 
 /** One post per account, so each has its own status, retry and link. */
@@ -229,7 +237,12 @@ export async function createPost(db: BackendClient, ctx: KeyContext, input: Crea
   if (wanted.size > 30) throw new ToolError("Choose up to 30 accounts.");
 
   let source: { content: string } | null = null;
-  let media: { storage_path: string; mime_type: string; alt_text: string | null } | null = null;
+  let media: {
+    storage_path: string;
+    cover_path: string | null;
+    mime_type: string;
+    alt_text: string | null;
+  } | null = null;
   if (input.upload_id && input.media_from_post_id) {
     throw new ToolError("Give either upload_id or media_from_post_id, not both.");
   }
@@ -245,7 +258,7 @@ export async function createPost(db: BackendClient, ctx: KeyContext, input: Crea
         .maybeSingle(),
       db
         .from("post_media")
-        .select("storage_path, mime_type, alt_text")
+        .select("storage_path, cover_path, mime_type, alt_text")
         .eq("post_id", input.media_from_post_id)
         .eq("workspace_id", ctx.workspaceId)
         .maybeSingle(),
@@ -253,6 +266,15 @@ export async function createPost(db: BackendClient, ctx: KeyContext, input: Crea
     if (!post.data || !file.data) throw new ToolError("That post has no image or video to reuse.");
     source = post.data;
     media = file.data;
+  }
+
+  if (input.cover_upload_id) {
+    if (!media || !isVideoMime(media.mime_type)) throw new ToolError("A cover needs a video.");
+    const cover = await uploadedMedia(ctx, input.cover_upload_id);
+    if (cover.mime_type !== "image/jpeg" || cover.size > MAX_COVER_BYTES) {
+      throw new ToolError("The cover must be a JPEG of at most 2 MB.");
+    }
+    media = { ...media, cover_path: cover.storage_path };
   }
 
   const content = postContentSchema.safeParse(input.content ?? source?.content ?? "");
@@ -314,6 +336,7 @@ export async function createPost(db: BackendClient, ctx: KeyContext, input: Crea
         post_id: post.id,
         user_id: ctx.userId,
         storage_path: media.storage_path,
+        cover_path: media.cover_path,
         mime_type: media.mime_type,
         alt_text: media.alt_text,
       });

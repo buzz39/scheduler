@@ -34,10 +34,12 @@ export default async function ComposerPage({
   const groups = await getGroups(overview.targets);
 
   let mediaUrl: string | null = null;
+  let coverUrl: string | null = null;
   if (source?.media && !session.demo) {
     try {
       const urls = await signedMediaUrls([source]);
       mediaUrl = urls[source.media.storage_path] ?? null;
+      coverUrl = source.media.cover_path ? (urls[source.media.cover_path] ?? null) : null;
     } catch {
       mediaUrl = null;
     }
@@ -57,6 +59,8 @@ export default async function ComposerPage({
     mediaMimeType: source?.media?.mime_type ?? null,
     mediaAlt: source?.media?.alt_text ?? null,
     mediaUrl,
+    coverPath: source?.media?.cover_path ?? null,
+    coverUrl,
     duplicateOf: params.duplicate && source ? source.id : null,
   };
 

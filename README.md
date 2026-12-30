@@ -46,6 +46,9 @@ sign-in, data API), media in S3, and a Lambda publisher woken by EventBridge Sch
 - **Group accounts by brand** and publish or schedule one post to all of them; each account gets
   its own status and retry.
 - **Schedule YouTube Shorts** from the composer, after connecting your channel.
+- **Add a cover image to a video** in the composer, or with `cover_upload_id` from Claude. It is
+  sent to Instagram, Facebook, LinkedIn and YouTube. YouTube only accepts it from a phone-verified
+  channel. A cover that a platform refuses is logged and does not stop the post.
 - **Write a week or a month in one sitting.** The planner takes either seven or thirty posts, one
   per day, with a shared default time (10:00 AM by default) and per-day overrides.
 - **Schedule all of them in one click.** Timestamps are computed in your timezone (Asia/Kolkata by

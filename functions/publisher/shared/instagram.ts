@@ -99,7 +99,12 @@ export async function fetchInstagramToken(input: Common): Promise<string> {
 }
 
 export async function publishInstagramReel(
-  input: Common & { caption: string; videoUrl: string; sleep?: (ms: number) => Promise<void> },
+  input: Common & {
+    caption: string;
+    videoUrl: string;
+    coverUrl?: string | null;
+    sleep?: (ms: number) => Promise<void>;
+  },
 ): Promise<{
   providerPostId: string;
   providerPostUrl: string | null;
@@ -119,6 +124,7 @@ export async function publishInstagramReel(
       video_url: input.videoUrl,
       caption: input.caption,
       share_to_feed: "true",
+      ...(input.coverUrl ? { cover_url: input.coverUrl } : {}),
       access_token: token,
     },
     "POST",

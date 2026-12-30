@@ -757,6 +757,31 @@ export async function publishToFacebookPage(
   }
 }
 
+/** Sets the cover of a published Reel. */
+export async function setFacebookReelCover(input: {
+  pageId: string;
+  videoId: string;
+  accessToken: string;
+  graphVersion: string;
+  cover: Uint8Array;
+  fetchImpl?: typeof fetch;
+}): Promise<void> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const pageToken = await fetchPageAccessToken({
+    ...input,
+    signal: AbortSignal.timeout(GRAPH_REQUEST_TIMEOUT_MS),
+  });
+  const form = new FormData();
+  form.append("access_token", pageToken);
+  form.append("is_preferred", "true");
+  form.append("source", new Blob([input.cover as BlobPart], { type: "image/jpeg" }), "cover.jpg");
+  const response = await fetchImpl(
+    `${graphBaseUrl(input.graphVersion)}/${encodeURIComponent(input.videoId)}/thumbnails`,
+    { method: "POST", body: form, signal: AbortSignal.timeout(PHOTO_UPLOAD_TIMEOUT_MS) },
+  );
+  if (!response.ok) await ensureOk(response, "set reel cover", await response.text().catch(() => ""));
+}
+
 /**
  * Extend the stored long-lived member token before it expires. Facebook exposes
  * no refresh token; `fb_exchange_token` returns a fresh long-lived token.
