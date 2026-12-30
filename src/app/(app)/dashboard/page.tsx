@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { TargetFilter } from "@/components/shared/target-filter";
 import { PostCard } from "@/components/posts/post-card";
+import { ProfileEngagement } from "@/components/shared/profile-engagement";
 import { Button } from "@/components/ui/button";
 import { getDashboardData } from "@/lib/data/dashboard";
 import { getTargetAnalytics } from "@/lib/data/targets";
@@ -67,6 +68,10 @@ export default async function DashboardPage({
         >
           {data.counts.failed} post{data.counts.failed === 1 ? "" : "s"} failed to publish. Review
         </Link>
+      )}
+
+      {analytics.targets.length > 0 && (
+        <ProfileEngagement targets={activeTarget ? [activeTarget] : analytics.targets} />
       )}
 
       <section className="mb-10">
