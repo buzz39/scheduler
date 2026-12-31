@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateApiKey } from "@/lib/mcp/keys";
 import { parseWhen } from "@/lib/mcp/posts";
 import { GET as feed } from "@/app/api/feed/route";
+import { POST as mcp } from "@/app/api/mcp/route";
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]> = {};
@@ -218,6 +219,13 @@ describe("feed for other dashboards", () => {
       feed(new Request("https://x.test/api/feed", { headers: { authorization } }));
 
     expect((await get("Bearer lf_wrong")).status).toBe(401);
+    // A read-only key reads the feed and is refused by the tools that post.
+    tables.api_keys[0].read_only = true;
+    const tools = await mcp(
+      new Request("https://x.test/api/mcp", { method: "POST", headers: { authorization: `Bearer ${key}` } }),
+    );
+    expect(tools.status).toBe(403);
+
     const body = await (await get(`Bearer ${key}`)).json();
     expect(body.published).toEqual([expect.objectContaining({ text: "Hello", likes: 3 })]);
   });

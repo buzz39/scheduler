@@ -10,7 +10,7 @@ import type { ActionResult } from "@/lib/types";
 const MAX_KEYS = 5;
 
 /** The key itself is returned once and never stored. */
-export async function createApiKey(): Promise<ActionResult<{ key: string }>> {
+export async function createApiKey(readOnly = false): Promise<ActionResult<{ key: string }>> {
   const session = await requireSession();
   if (session.demo) return { ok: false, error: "Sign in to create a key." };
   if (session.workspace.role === "viewer") {
@@ -28,7 +28,8 @@ export async function createApiKey(): Promise<ActionResult<{ key: string }>> {
   const { error } = await db.from("api_keys").insert({
     workspace_id: session.workspace.id,
     user_id: session.user.id,
-    name: "Claude",
+    name: readOnly ? "Dashboard" : "Claude",
+    read_only: readOnly === true,
     key_hash: hash,
     last_four: lastFour,
   });

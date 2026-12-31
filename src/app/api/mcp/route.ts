@@ -16,6 +16,9 @@ export async function POST(request: Request) {
       { status: 401, headers: { "www-authenticate": "Bearer" } },
     );
   }
+  if (ctx.readOnly) {
+    return Response.json({ error: "This key is read-only. It only works with /api/feed." }, { status: 403 });
+  }
   const server = createMcpServer(db, ctx);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

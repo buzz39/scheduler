@@ -355,8 +355,9 @@ docs/
 ## Showing posts in another dashboard
 
 `GET /api/feed` with the same `Authorization: Bearer lf_…` key returns failed, scheduled and recently
-published posts and engagement per profile. The endpoint only reads, but the key itself can also
-post through the MCP server, so keep it on a server and never in a web page.
+published posts and engagement per profile. Give a dashboard a **read-only** key (Settings): it reads
+this feed and is refused by the MCP server, so it can't post. Keep keys on a server, never in a web
+page.
 
 ## Posting from Claude
 

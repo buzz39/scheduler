@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { LocalTime } from "@/components/shared/local-time";
 import { createApiKey, deleteApiKey } from "@/lib/actions/api-keys";
 
-export type ApiKeyRow = { id: string; last_four: string; created_at: string; last_used_at: string | null };
+export type ApiKeyRow = { id: string; last_four: string; read_only: boolean; created_at: string; last_used_at: string | null };
 
 const subscribe = () => () => {};
 
@@ -43,16 +43,16 @@ export function ClaudeCard({
   demo: boolean;
 }) {
   const router = useRouter();
-  const [newKey, setNewKey] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<{ key: string; readOnly: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
   const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => "");
   const url = `${origin}/api/mcp`;
 
-  function create() {
+  function create(readOnly: boolean) {
     startTransition(async () => {
-      const result = await createApiKey();
+      const result = await createApiKey(readOnly);
       if (!result.ok) return void toast.error(result.error);
-      setNewKey(result.data!.key);
+      setNewKey({ key: result.data!.key, readOnly });
       router.refresh();
     });
   }
@@ -70,15 +70,22 @@ export function ClaudeCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Bot className="size-4 text-primary" /> Post from Claude
+          <Bot className="size-4 text-primary" /> Keys for Claude and dashboards
         </CardTitle>
         <CardDescription>
-          A key lets Claude draft, schedule and publish in this workspace as you. Keep it private, and
-          remove it to cut off access.
+          A key lets Claude draft, schedule and publish in this workspace as you. A read-only key only
+          lets a dashboard such as G1 read posts and engagement. Keep keys private, and remove one to
+          cut off access.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {newKey && (
+        {newKey?.readOnly && (
+          <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
+            <p className="text-sm font-medium">Copy this now. The key is not shown again.</p>
+            <CopyRow label="Read-only key" value={newKey.key} />
+          </div>
+        )}
+        {newKey && !newKey.readOnly && (
           <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
             <p className="text-sm font-medium">Copy this now. The key is not shown again.</p>
             <p className="text-xs text-muted-foreground">
@@ -87,10 +94,10 @@ export function ClaudeCard({
             </p>
             <CopyRow label="Connector address" value={url} />
             <CopyRow label="Header name" value="Authorization" />
-            <CopyRow label="Header value" value={`Bearer ${newKey}`} />
+            <CopyRow label="Header value" value={`Bearer ${newKey.key}`} />
             <CopyRow
               label="Or, for Claude Code"
-              value={`claude mcp add --transport http linkflow ${url} --header "Authorization: Bearer ${newKey}"`}
+              value={`claude mcp add --transport http linkflow ${url} --header "Authorization: Bearer ${newKey.key}"`}
             />
           </div>
         )}
@@ -100,6 +107,7 @@ export function ClaudeCard({
               <li key={key.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0">
                   Key ending <code>{key.last_four}</code>
+                  {key.read_only && " (read-only)"}
                   <span className="block text-xs text-muted-foreground">
                     {key.last_used_at ? (
                       <>Last used <LocalTime iso={key.last_used_at} timeZone={timeZone} /></>
@@ -115,9 +123,14 @@ export function ClaudeCard({
             ))}
           </ul>
         )}
-        <Button type="button" onClick={create} disabled={demo || pending}>
-          Create key
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => create(false)} disabled={demo || pending}>
+            Create key
+          </Button>
+          <Button type="button" variant="outline" onClick={() => create(true)} disabled={demo || pending}>
+            Create read-only key
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

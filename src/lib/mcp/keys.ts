@@ -10,7 +10,7 @@ export function generateApiKey() {
   return { key, hash: hashApiKey(key), lastFour: key.slice(-4) };
 }
 
-export type KeyContext = { userId: string; workspaceId: string; timezone: string };
+export type KeyContext = { userId: string; workspaceId: string; timezone: string; readOnly: boolean };
 
 /**
  * Who an `Authorization: Bearer lf_…` header speaks for. Membership is read on
@@ -25,7 +25,7 @@ export async function authenticateApiKey(
 
   const { data: row } = await db
     .from("api_keys")
-    .select("id, user_id, workspace_id")
+    .select("id, user_id, workspace_id, read_only")
     .eq("key_hash", hashApiKey(key))
     .maybeSingle();
   if (!row) return null;
@@ -49,5 +49,6 @@ export async function authenticateApiKey(
     userId: row.user_id,
     workspaceId: row.workspace_id,
     timezone: profile?.timezone || "UTC",
+    readOnly: Boolean(row.read_only),
   };
 }

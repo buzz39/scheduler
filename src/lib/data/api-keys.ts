@@ -8,7 +8,7 @@ export async function getApiKeys(): Promise<ApiKeyRow[]> {
   if (session.demo) return [];
   const { data, error } = await createAdminClient()
     .from("api_keys")
-    .select("id, last_four, created_at, last_used_at")
+    .select("id, last_four, read_only, created_at, last_used_at")
     .eq("workspace_id", session.workspace.id)
     .eq("user_id", session.user.id)
     .order("created_at", { ascending: false });

@@ -10,6 +10,8 @@ import type { PostStatus } from "@/lib/types";
 
 const FAILED_DAYS = 14;
 const SHOWN = 10;
+/** Enough history for another dashboard to compare what did well. */
+const HISTORY = 50;
 
 type Row = {
   content: string;
@@ -53,11 +55,12 @@ export async function buildFeed(db: BackendClient, ctx: KeyContext, now = new Da
     at: (row: Row) => string | null,
     order: 1 | -1,
     since = "",
+    limit = SHOWN,
   ) =>
     rows
       .filter((row) => row.status === status && (at(row) ?? "") >= since)
       .sort((a, b) => order * (Date.parse(at(a) ?? "") - Date.parse(at(b) ?? "")))
-      .slice(0, SHOWN);
+      .slice(0, limit);
 
   return {
     timezone: ctx.timezone,
@@ -71,12 +74,13 @@ export async function buildFeed(db: BackendClient, ctx: KeyContext, now = new Da
       ...describe(row),
       at: row.scheduled_for,
     })),
-    published: pick("published", (row) => row.published_at, -1).map((row) => ({
+    published: pick("published", (row) => row.published_at, -1, "", HISTORY).map((row) => ({
       ...describe(row),
       at: row.published_at,
       url: row.provider_post_url,
       likes: row.like_count ?? 0,
       comments: row.comment_count ?? 0,
+      shares: row.share_count ?? 0,
     })),
     profiles: summarizeTargets(targets, rows).map((target) => ({
       name: target.label,
