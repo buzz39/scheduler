@@ -52,7 +52,7 @@ export function parseWhen(when: string, timezone: string, now = new Date()) {
   return { status: "scheduled" as const, scheduledFor: date.toISOString() };
 }
 
-async function loadTargets(db: BackendClient, ctx: KeyContext) {
+export async function loadTargets(db: BackendClient, ctx: KeyContext) {
   const [accounts, pages] = await Promise.all([
     db
       .from("social_accounts")
