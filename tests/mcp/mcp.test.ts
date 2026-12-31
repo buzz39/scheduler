@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateApiKey } from "@/lib/mcp/keys";
 import { parseWhen } from "@/lib/mcp/posts";
+import { GET as feed } from "@/app/api/feed/route";
+import { POST as mcp } from "@/app/api/mcp/route";
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]> = {};
@@ -197,5 +199,34 @@ describe("parseWhen", () => {
   it("rejects the past and vague times", () => {
     expect(() => parseWhen("2026-01-01T10:00", "UTC", now)).toThrow("past");
     expect(() => parseWhen("tomorrow", "UTC", now)).toThrow("when");
+  });
+});
+
+describe("feed for other dashboards", () => {
+  it("needs a key and only reads that workspace", async () => {
+    const { key, hash } = generateApiKey();
+    const at = new Date().toISOString();
+    const post = { content: "Hello", status: "published", published_at: at, updated_at: at, like_count: 3 };
+    tables = {
+      api_keys: [{ id: "k", user_id: "u", workspace_id: "w", key_hash: hash }],
+      workspace_members: [{ workspace_id: "w", user_id: "u", role: "owner" }],
+      posts: [
+        { ...post, workspace_id: "w" },
+        { ...post, workspace_id: "other", content: "Not yours" },
+      ],
+    };
+    const get = (authorization: string) =>
+      feed(new Request("https://x.test/api/feed", { headers: { authorization } }));
+
+    expect((await get("Bearer lf_wrong")).status).toBe(401);
+    // A read-only key reads the feed and is refused by the tools that post.
+    tables.api_keys[0].read_only = true;
+    const tools = await mcp(
+      new Request("https://x.test/api/mcp", { method: "POST", headers: { authorization: `Bearer ${key}` } }),
+    );
+    expect(tools.status).toBe(403);
+
+    const body = await (await get(`Bearer ${key}`)).json();
+    expect(body.published).toEqual([expect.objectContaining({ text: "Hello", likes: 3 })]);
   });
 });

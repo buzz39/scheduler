@@ -352,6 +352,13 @@ docs/
 - No impression or reach analytics: LINKFLOW syncs likes, comments and shares per published post, but
   not LinkedIn/Facebook impressions, reach or audience demographics.
 
+## Showing posts in another dashboard
+
+`GET /api/feed` with the same `Authorization: Bearer lf_…` key returns failed, scheduled and recently
+published posts and engagement per profile. Give a dashboard a **read-only** key (Settings): it reads
+this feed and is refused by the MCP server, so it can't post. Keep keys on a server, never in a web
+page.
+
 ## Posting from Claude
 
 `/api/mcp` is a remote MCP server. Create a key under **Settings, Post from Claude**, then add the
